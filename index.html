@@ -804,6 +804,31 @@ mark.hl{border-radius:4px;padding:0 1px;color:inherit}
 .aula-btn-soft{display:inline-flex;align-items:center;justify-content:center;border:1.5px solid var(--line);border-radius:12px;padding:12px 20px;font-weight:700;background:var(--surface);color:var(--teal-dark);cursor:pointer}
 .pred-aviso{border:2px solid #b8860b;background:#fdf0d5;color:#5c4303;border-radius:14px;padding:12px 14px;margin:12px 0;line-height:1.45}
 .pred-prob{display:inline-block;font-weight:800;border-radius:999px;padding:2px 10px;margin:4px 0;background:#fdf0d5;color:#7a5603}
+
+/* ---------- Subrayado con lápiz (tablet/PC) ---------- */
+.hl-toolbar{display:none}
+.reader-para{touch-action:pan-y;-webkit-tap-highlight-color:transparent}
+body.hl-pen-active .reader-para{user-select:none;-webkit-user-select:none}
+body.hl-pen-active{overscroll-behavior:none}
+@media (min-width:700px){
+  .hl-toolbar{display:block;position:sticky;top:73px;z-index:20;margin:14px 0 4px;
+    background:var(--surface);border:1px solid var(--line);border-radius:16px;
+    box-shadow:0 10px 28px -18px rgba(10,32,42,.5);padding:8px 10px}
+  .hl-tools{display:flex;align-items:center;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px}
+  .hl-tools::-webkit-scrollbar{display:none}
+  .hl-tools button{flex:none;cursor:pointer;font:inherit}
+  .hl-pencil,.hl-erase,.hl-help-btn{width:38px;height:38px;border-radius:50%;border:1.5px solid var(--line);
+    background:var(--surface2);color:var(--teal-dark);display:grid;place-items:center;padding:0}
+  .hl-pencil.on{background:var(--teal);border-color:var(--teal);color:#fff}
+  .hl-auto{height:34px;border-radius:999px;border:1.5px solid var(--line);background:var(--surface2);
+    color:var(--teal-dark);font-weight:800;padding:0 14px}
+  .hl-auto.on,.hl-erase.on{outline:3px solid var(--teal);outline-offset:2px}
+  .hl-dot{width:30px;height:30px;border-radius:50%;border:2px solid rgba(10,32,42,.18);padding:0}
+  .hl-dot.on{outline:3px solid var(--teal);outline-offset:2px;transform:scale(1.08)}
+  .hl-sep{flex:none;width:1px;height:28px;background:var(--line);margin:0 2px}
+  .hl-help{margin:8px 4px 2px;color:var(--muted);font-size:.88rem;line-height:1.5}
+  .reader-sec{scroll-margin-top:140px}
+}
 </style>
 </head>
 <body>
@@ -3080,6 +3105,207 @@ function paraHTML(raw,highlights,sec,para){
   }
   return out;
 }
+
+/* ===== Herramienta de subrayado: lápiz, colores y rechazo de palma ===== */
+var HL_TOOL_KEY="aula-ss-hl-tool-v1";
+var HL_TOOL_ORDER=["rosa","azul","morado","verde","amarillo","naranja"];
+var HL_TOOL_NAMES={rosa:"Rosa, títulos",azul:"Azul, artículos y leyes",morado:"Morado, listas",
+  verde:"Verde, frase clave",amarillo:"Amarillo, palabra a retener",naranja:"Naranja, plazos y cifras"};
+var hlToolState=null,hlPenActiveId=null,hlSuppressClickUntil=0;
+function hlTool(){
+  if(hlToolState)return hlToolState;
+  var saved=lsGet(HL_TOOL_KEY,null)||{};
+  hlToolState={mode:["auto","color","erase"].indexOf(saved.mode)>=0?saved.mode:"auto",
+    color:HL_COLORS[saved.color]?saved.color:null,
+    pencil:typeof saved.pencil==="boolean"?saved.pencil:(window.innerWidth>=700)};
+  if(hlToolState.mode==="color"&&!hlToolState.color)hlToolState.mode="auto";
+  return hlToolState;
+}
+function hlToolSave(){lsSet(HL_TOOL_KEY,hlTool())}
+function hlIsTablet(){return window.matchMedia&&window.matchMedia("(min-width:700px)").matches}
+function hlToolbarHTML(){
+  var tool=hlTool();
+  var dots=HL_TOOL_ORDER.map(function(col){
+    return '<button type="button" class="hl-dot'+(tool.mode==="color"&&tool.color===col?" on":"")+
+      '" data-hl-color="'+col+'" style="background:'+HL_COLORS[col]+
+      '" aria-label="'+HL_TOOL_NAMES[col]+'" aria-pressed="'+(tool.mode==="color"&&tool.color===col)+'"></button>';
+  }).join("");
+  return '<div class="hl-toolbar" id="hlToolbar" role="toolbar" aria-label="Herramienta de subrayado">'+
+    '<div class="hl-tools">'+
+    '<button type="button" class="hl-pencil'+(tool.pencil?" on":"")+'" id="hlPencil" aria-label="Modo lápiz: el lápiz subraya y el dedo desplaza" aria-pressed="'+tool.pencil+'">'+
+    '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg></button>'+
+    '<span class="hl-sep" aria-hidden="true"></span>'+
+    '<button type="button" class="hl-auto'+(tool.mode==="auto"?" on":"")+'" id="hlAuto" aria-pressed="'+(tool.mode==="auto")+'">Auto</button>'+
+    dots+
+    '<span class="hl-sep" aria-hidden="true"></span>'+
+    '<button type="button" class="hl-erase'+(tool.mode==="erase"?" on":"")+'" id="hlErase" aria-label="Borrar subrayado" aria-pressed="'+(tool.mode==="erase")+'">'+
+    '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 21-4.3-4.3a2.4 2.4 0 0 1 0-3.4l9.6-9.6a2.4 2.4 0 0 1 3.4 0l5.6 5.6a2.4 2.4 0 0 1 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg></button>'+
+    '<button type="button" class="hl-help-btn" id="hlHelpBtn" aria-label="Cómo funciona el subrayado" aria-expanded="false">?</button>'+
+    '</div>'+
+    '<div class="hl-help" id="hlHelp" hidden>Con el lápiz: toca una palabra o arrastra sobre una frase para subrayarla. '+
+    'Con el dedo desplazas la página sin subrayar. Auto elige el color: rosa títulos, azul artículos y leyes, '+
+    'morado listas, verde frase clave, amarillo palabra a retener y naranja plazos y cifras. '+
+    'Si eliges un color, se queda fijo hasta que pulses Auto. Con la goma, toca o arrastra sobre un subrayado para quitarlo.</div>'+
+    '</div>';
+}
+function hlPlaceToolbar(){
+  var bar=$("#hlToolbar"),top=document.querySelector(".topbar");
+  if(bar&&top)bar.style.top=(top.offsetHeight+8)+"px";
+}
+function hlBindToolbar(){
+  var bar=$("#hlToolbar");if(!bar)return;
+  hlPlaceToolbar();
+  if(!window.__hlResizeBound){window.__hlResizeBound=true;
+    window.addEventListener("resize",hlPlaceToolbar);
+    window.addEventListener("orientationchange",function(){setTimeout(hlPlaceToolbar,60)});}
+  var tool=hlTool();
+  $("#hlPencil").addEventListener("click",function(){
+    tool.pencil=!tool.pencil;hlToolSave();renderReader()});
+  $("#hlAuto").addEventListener("click",function(){
+    tool.mode="auto";tool.color=null;hlToolSave();renderReader()});
+  $$("#hlToolbar [data-hl-color]").forEach(function(b){
+    b.addEventListener("click",function(){
+      tool.mode="color";tool.color=b.dataset.hlColor;hlToolSave();renderReader()})});
+  $("#hlErase").addEventListener("click",function(){
+    tool.mode=tool.mode==="erase"?"auto":"erase";hlToolSave();renderReader()});
+  $("#hlHelpBtn").addEventListener("click",function(){
+    var h=$("#hlHelp");h.hidden=!h.hidden;
+    this.setAttribute("aria-expanded",String(!h.hidden))});
+}
+function hlCaret(pEl,x,y){
+  var pos=null;
+  if(document.caretRangeFromPoint)pos=document.caretRangeFromPoint(x,y);
+  else if(document.caretPositionFromPoint){
+    var cp=document.caretPositionFromPoint(x,y);
+    if(cp){pos=document.createRange();pos.setStart(cp.offsetNode,cp.offset);pos.collapse(true)}
+  }
+  if(!pos||!pEl.contains(pos.startContainer))return null;
+  var pre=document.createRange();
+  pre.selectNodeContents(pEl);pre.setEnd(pos.startContainer,pos.startOffset);
+  return pre.toString().length;
+}
+function hlWordRange(text,off){
+  var a=Math.max(0,Math.min(off,text.length)),b=a;
+  var isW=function(ch){return /[\p{L}\p{N}]/u.test(ch||"")};
+  if(!isW(text[a])&&a>0&&isW(text[a-1]))a--;
+  while(a>0&&isW(text[a-1]))a--;
+  b=a;while(b<text.length&&isW(text[b]))b++;
+  return b>a?[a,b]:null;
+}
+function hlExpandRange(text,a,b){
+  if(a>b){var tmp=a;a=b;b=tmp}
+  var wa=hlWordRange(text,a),wb=hlWordRange(text,Math.max(a,b-1));
+  if(wa)a=wa[0];if(wb)b=wb[1];
+  while(a<b&&/\s/.test(text[a]))a++;
+  while(b>a&&/\s/.test(text[b-1]))b--;
+  return[a,b];
+}
+function hlOverlaps(course,tema,sec,para,a,b){
+  return highlightsFor(course,tema).filter(function(h){
+    return h.section===sec&&h.para===para&&h.start<b&&a<h.end});
+}
+function hlApplySegment(course,tema,pEl,a,b){
+  var text=pEl.textContent,sec=+pEl.dataset.sec,para=+pEl.dataset.para,tool=hlTool();
+  var seg=text.slice(a,b);if(!seg.trim())return false;
+  var over=hlOverlaps(course,tema,sec,para,a,b);
+  if(tool.mode==="erase"){
+    over.forEach(function(h){deleteHighlight(course,tema,h.id)});
+    return over.length>0;
+  }
+  /* El subrayado nuevo sustituye a los que pisa en ese tramo. */
+  over.forEach(function(h){deleteHighlight(course,tema,h.id)});
+  var color=tool.mode==="color"&&tool.color?tool.color:highlightColor(seg,pEl);
+  saveHighlight(course,tema,{section:sec,para:para,start:a,end:b,text:seg,color:color});
+  return true;
+}
+function hlApplyRange(course,tema,startP,startOff,endP,endOff){
+  var paras=$$("#temaReader .reader-para");
+  var i1=paras.indexOf(startP),i2=paras.indexOf(endP);
+  if(i1<0||i2<0)return false;
+  var backwards=i2<i1||(i2===i1&&endOff<startOff);
+  if(backwards){var tp=startP;startP=endP;endP=tp;
+    var to=startOff;startOff=endOff;endOff=to;
+    var ti=i1;i1=i2;i2=ti}
+  var changed=false;
+  for(var i=i1;i<=i2;i++){
+    var p=paras[i],len=p.textContent.length;
+    var a=i===i1?startOff:0,b=i===i2?endOff:len;
+    var r=(i1===i2)?hlExpandRange(p.textContent,a,b):[a,b];
+    if(i!==i1){var w=hlWordRange(p.textContent,0);if(w)r[0]=0}
+    if(i!==i2)r[1]=len;
+    if(r[1]>r[0]&&hlApplySegment(course,tema,p,r[0],r[1]))changed=true;
+  }
+  return changed;
+}
+function hlAttachPara(course,tema,pEl){
+  var drag=null;
+  pEl.addEventListener("pointerdown",function(ev){
+    var tool=hlTool();
+    if(ev.pointerType==="pen"){
+      var off=hlCaret(pEl,ev.clientX,ev.clientY);
+      if(off===null)return;
+      hlPenActiveId=ev.pointerId;
+      drag={id:ev.pointerId,startP:pEl,startOff:off,endP:pEl,endOff:off,
+        x:ev.clientX,y:ev.clientY,moved:false,lastX:ev.clientX,lastY:ev.clientY};
+      document.body.classList.add("hl-pen-active");
+      try{pEl.setPointerCapture(ev.pointerId)}catch(e){}
+      ev.preventDefault();
+      return;
+    }
+    if(ev.pointerType==="touch"&&hlIsTablet()&&tool.pencil){
+      /* Rechazo de palma y dedo solo para desplazar: no subrayar. */
+      if(hlPenActiveId!==null)ev.preventDefault();
+      return;
+    }
+  });
+  pEl.addEventListener("pointermove",function(ev){
+    if(!drag||ev.pointerId!==drag.id||ev.pointerType!=="pen")return;
+    drag.lastX=ev.clientX;drag.lastY=ev.clientY;
+    if(Math.abs(ev.clientX-drag.x)+Math.abs(ev.clientY-drag.y)>6)drag.moved=true;
+    var under=document.elementFromPoint(ev.clientX,ev.clientY);
+    var p2=under&&under.closest?under.closest(".reader-para"):null;
+    if(p2){var off=hlCaret(p2,ev.clientX,ev.clientY);
+      if(off!==null){drag.endP=p2;drag.endOff=off}}
+    ev.preventDefault();
+  });
+  function finish(ev,cancelled){
+    if(!drag||ev.pointerId!==drag.id)return;
+    var d=drag;drag=null;hlPenActiveId=null;
+    document.body.classList.remove("hl-pen-active");
+    hlSuppressClickUntil=Date.now()+700;
+    var tool=hlTool(),changed=false;
+    if(!d.moved&&!cancelled){
+      /* Toque de lápiz: palabra; sobre subrayado, Auto/goma quita y color cambia. */
+      var mark=ev.target&&ev.target.closest?ev.target.closest("mark.hl"):null;
+      var r=hlWordRange(d.startP.textContent,d.startOff);
+      if(mark&&tool.mode!=="color"){
+        deleteHighlight(course,tema,Number(mark.dataset.hl));changed=true;
+      }else if(r){
+        changed=hlApplySegment(course,tema,d.startP,r[0],r[1]);
+      }
+    }else{
+      changed=hlApplyRange(course,tema,d.startP,d.startOff,d.endP,d.endOff);
+    }
+    var sel=window.getSelection();if(sel)sel.removeAllRanges();
+    if(changed)renderReader();
+    ev.preventDefault();
+  }
+  pEl.addEventListener("pointerup",function(ev){finish(ev,false)});
+  pEl.addEventListener("pointercancel",function(ev){finish(ev,true)});
+  pEl.addEventListener("click",function(ev){
+    if(Date.now()<hlSuppressClickUntil){ev.preventDefault();return}
+    var tool=hlTool();
+    /* En tablet con modo lápiz, el dedo (click táctil) no subraya. */
+    if(hlIsTablet()&&tool.pencil&&ev.detail!==0&&window.__hlLastPointerType==="touch"){
+      ev.preventDefault();return;
+    }
+    tapHighlight(course,tema,pEl,ev);
+  });
+  pEl.addEventListener("pointerdown",function(ev){
+    window.__hlLastPointerType=ev.pointerType;
+  },true);
+}
+
 function openReader(temaId){
   var c=state.course;if(!c)return;
   state.temaSel=temaId;
@@ -3109,12 +3335,13 @@ function renderReader(){
     '<div class="reader-meta"><span class="chip">'+secs.length+" epígrafes</span>"+
     '<span class="chip">'+leidos.length+" leídos</span>"+
     '<span class="chip">'+hl.length+" subrayados</span>"+
-    '<span class="chip">Toca una palabra para subrayarla; toca el subrayado para quitarlo</span></div>'+
+    '<span class="chip">'+(hlIsTablet()?"Lápiz: toca o arrastra para subrayar · Dedo: desplaza":"Toca una palabra para subrayarla; toca el subrayado para quitarlo")+'</span></div>'+
     '<div style="display:flex;gap:9px;flex-wrap:wrap;margin-top:13px">'+
     '<button type="button" class="btn ghost" id="fontDown" aria-label="Letra más pequeña">A−</button>'+
     '<button type="button" class="btn ghost" id="fontUp" aria-label="Letra más grande">A+</button>'+
     '<button type="button" class="btn ghost" id="readerPlantillas">Plantillas</button>'+
     '<button type="button" class="btn" id="readerTest">Test del '+c.unidad+"</button></div></div>"+
+    hlToolbarHTML()+
     '<nav class="card reader-index" aria-label="Índice del tema"><h2>Índice</h2><ol>'+
     secs.map(function(s,i){
       return '<li><button type="button" data-sec="'+i+'"><span class="n">'+(i+1)+"</span><span>"+
@@ -3152,8 +3379,8 @@ function renderReader(){
     b.addEventListener("click",function(){toggleRead(c,t,+b.dataset.read);renderReader()})});
   $$("#temaReader [data-nav-tema]").forEach(function(b){
     b.addEventListener("click",function(){openReader(b.dataset.navTema)})});
-  $$("#temaReader .reader-para").forEach(function(p){
-    p.addEventListener("click",function(ev){tapHighlight(c,t,p,ev)})});
+  hlBindToolbar();
+  $$("#temaReader .reader-para").forEach(function(p){hlAttachPara(c,t,p)});
 }
 function toggleRead(course,tema,idx){
   if(course.slug==="age"){var p=loadAge();
@@ -3169,7 +3396,8 @@ function toggleRead(course,tema,idx){
 }
 function tapHighlight(course,tema,pEl,ev){
   var mark=ev.target.closest?ev.target.closest("mark.hl"):null;
-  if(mark){deleteHighlight(course,tema,Number(mark.dataset.hl));renderReader();return}
+  var tool=hlTool();
+  if(mark&&tool.mode!=="color"){deleteHighlight(course,tema,Number(mark.dataset.hl));renderReader();return}
   var sel=window.getSelection();
   var range=null,text="";
   if(sel&&!sel.isCollapsed&&sel.rangeCount){
@@ -3199,16 +3427,26 @@ function tapHighlight(course,tema,pEl,ev){
   pre.selectNodeContents(pEl);pre.setEnd(range.startContainer,range.startOffset);
   var start=pre.toString().length;
   var sec=+pEl.dataset.sec,para=+pEl.dataset.para;
-  var color=highlightColor(text);
+  if(tool.mode==="erase"){
+    hlOverlaps(course,tema,sec,para,start,start+text.length)
+      .forEach(function(h){deleteHighlight(course,tema,h.id)});
+    if(sel)sel.removeAllRanges();renderReader();return;
+  }
+  hlOverlaps(course,tema,sec,para,start,start+text.length)
+    .forEach(function(h){deleteHighlight(course,tema,h.id)});
+  var color=tool.mode==="color"&&tool.color?tool.color:highlightColor(text,pEl);
   saveHighlight(course,tema,{section:sec,para:para,start:start,end:start+text.length,
     text:text,color:color});
   if(sel)sel.removeAllRanges();
   renderReader();
 }
-function highlightColor(text){
-  var t=text.trim();
-  if(/^\d/.test(t)||/(días|meses|años|%|euros)/i.test(t))return "naranja";
-  if(/^(ley|real decreto|lo|rdl|rd|arts?\.|artículo)/i.test(t))return "azul";
+function highlightColor(text,pEl){
+  var t=String(text||"").trim();
+  if(/\d/.test(t)||/(plazo|días|meses|años|%|euros|€)/i.test(t))return "naranja";
+  if(/^(ley|real decreto|lo|rdl|rd|arts?\.|artículo|constitución|trebep|lpac|lrjsp)/i.test(t))return "azul";
+  if(pEl&&/^\s*[-•]/.test(pEl.textContent))return "morado";
+  if(t.length>2&&t===t.toUpperCase()&&/[A-ZÁÉÍÓÚÑ]/.test(t))return "rosa";
+  if(t.split(/\s+/).filter(Boolean).length>=2)return "verde";
   return "amarillo";
 }
 function openPlantillas(temaId){
@@ -3494,7 +3732,7 @@ return{montar:montar,conteo:function(){return{banco:BANCO.length,supuestos:SUPUE
    un test/simulacro no se recarga: sale un botón discreto «Actualizar».
    En cada publicación hay que subir el marcador AULA_VERSION de abajo y
    el version.json junto a index.html con el mismo valor (fecha AAAAMMDDHHMM). */
-window.AULA_VERSION="202612261140";
+window.AULA_VERSION="202612261145";
 (function(){
   var comprobando=false;
   function enExamen(){
@@ -3649,7 +3887,7 @@ function upload(force){
     return uploadNow();
   }).catch(function(){syncing=false;return uploadNow();});
 }
-var PRESERVAR={};PRESERVAR["aula-lectura-font"]=1;PRESERVAR["aula-ss-lectura-font"]=1;PRESERVAR["aula-oposicion-seleccionada"]=1;PRESERVAR["opositatest-font"]=1;PRESERVAR["opositatest-voice-uri"]=1;PRESERVAR["opositatest-pencil-mode"]=1;PRESERVAR["opositatest-rate"]=1;
+var PRESERVAR={};PRESERVAR["aula-lectura-font"]=1;PRESERVAR["aula-ss-lectura-font"]=1;PRESERVAR["aula-oposicion-seleccionada"]=1;PRESERVAR["opositatest-font"]=1;PRESERVAR["opositatest-voice-uri"]=1;PRESERVAR["opositatest-pencil-mode"]=1;PRESERVAR["opositatest-rate"]=1;PRESERVAR["aula-ss-hl-tool-v1"]=1;
 function perfilPreservado(){var p=perfilLocal(),out={};["nombre","inicial","inicialManual","color","colorName","colorManual","notif"].forEach(function(k){if(p[k]!==undefined)out[k]=p[k];});var a=apodoActual();if(a){out.nombre=a;if(!out.inicialManual)out.inicial=a.charAt(0).toUpperCase();}return out;}
 function datosPreservados(){var c=collect().datos,out={};Object.keys(c).forEach(function(k){if(PRESERVAR[k])out[k]=c[k];});var a=apodoActual();if(a)out[APODO_KEY]=a;var pp=perfilPreservado();if(Object.keys(pp).length)out[PERFIL_KEY]=JSON.stringify(pp);return out;}
 function borrarProgreso(){
