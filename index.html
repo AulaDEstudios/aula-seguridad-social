@@ -1078,6 +1078,7 @@ body.hl-pen-active{overscroll-behavior:none}
           <button type="button" class="btn" id="retryTest">Repetir test</button>
           <button type="button" class="btn ghost" id="backTemas">Volver a temas</button>
         </div>
+        <div id="sesionResultActions" style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:12px"></div>
       </div>
       <div class="parts-result" id="partsResult" hidden></div>
       <div class="section-head"><h2>Corrección pregunta a pregunta</h2></div>
@@ -1912,20 +1913,137 @@ function guidedState(course){
   if(!raw)return null;
   var g=raw;
   if(typeof raw==="string"){try{g=JSON.parse(raw)}catch(e){return null}}
-  if(!g||["normal","repaso","simulacro"].indexOf(g.kind)<0)return null;
+  if(!g||typeof g!=="object")return null;
+  var changed=false;
+  if(["normal","repaso","simulacro"].indexOf(g.kind)<0){g.kind="normal";changed=true}
   var temaId=g.temaId||(g.tema?"T"+g.tema:null);
-  if(!course.temas.some(function(t){return t.id===temaId}))return null;
-  g.temaId=temaId;
+  if(!course.temas.some(function(t){return t.id===temaId})){
+    var porNum=course.temas.filter(function(t){return t.num===Number(g.tema)})[0];
+    temaId=porNum?porNum.id:course.temas[0].id;changed=true;
+  }
+  if(g.temaId!==temaId){g.temaId=temaId;changed=true}
   var blocks=guidedBlocks(course,g.kind);
-  if(g.block<0||g.block>=blocks.length)return null;
-  g.done=blocks.map(function(_,i){return !!(g.done||[])[i]});
-  g.skipped=blocks.map(function(_,i){return !!(g.skipped||[])[i]});
-  g.base=g.base||0;g.logged=g.logged||0;g.extra=g.extra||0;
+  var done=blocks.map(function(_,i){return !!(g.done||[])[i]});
+  var skipped=blocks.map(function(_,i){return !!(g.skipped||[])[i]});
+  if(JSON.stringify(done)!==JSON.stringify(g.done||[]))changed=true;
+  if(JSON.stringify(skipped)!==JSON.stringify(g.skipped||[]))changed=true;
+  g.done=done;g.skipped=skipped;
+  /* Orden fijo: el bloque actual es siempre el primer pendiente.
+     Repara sesiones viejas que saltaban el descanso o iban a otro tema. */
+  var firstPending=-1;
+  for(var i=0;i<blocks.length;i++)if(!done[i]&&!skipped[i]){firstPending=i;break}
+  if(firstPending<0)return null; /* sesión ya completa o cerrada */
+  if(g.block!==firstPending){
+    /* Si el tiempo guardado era de otro bloque, no se arrastra al nuevo. */
+    if(typeof g.block==="number"&&g.block>=0&&g.block<blocks.length&&(done[g.block]||skipped[g.block])){
+      g.base=0;g.logged=0;g.startedAt=Date.now();
+    }
+    g.block=firstPending;changed=true;
+  }
+  if(!g.date){g.date=today();changed=true}
+  if(!isFinite(g.base)||g.base<0){g.base=0;changed=true}
+  if(!isFinite(g.logged)||g.logged<0){g.logged=0;changed=true}
+  if(!isFinite(g.extra)||g.extra<0){g.extra=0;changed=true}
+  if(g.startedAt&&!isFinite(g.startedAt)){g.startedAt=null;changed=true}
+  if(!g.actions||typeof g.actions!=="object"){g.actions={};changed=true}
+  if(changed){try{saveGuided(course,g)}catch(e){}}
   return g;
+}
+function guidedTag(course,g,idx){
+  var blocks=guidedBlocks(course,g.kind);
+  return{slug:course.slug,temaId:g.temaId,kind:g.kind,block:idx,
+    key:blocks[idx]?blocks[idx].key:null};
+}
+function guidedMatches(course,tag){
+  if(!course||!tag||tag.slug!==course.slug)return null;
+  var g=guidedState(course);if(!g)return null;
+  var blocks=guidedBlocks(course,g.kind);
+  if(g.temaId!==tag.temaId||g.kind!==tag.kind||g.block!==tag.block)return null;
+  if(!blocks[g.block]||blocks[g.block].key!==tag.key)return null;
+  return g;
+}
+function completeGuided(course){
+  if(course.slug==="age"){var p=loadAge();
+    var dates=p.guided.completedDates||[];
+    if(dates.indexOf(today())<0)dates.push(today());
+    p.guided.completedDates=dates.slice(-120);saveAge(p);
+  }else{var q=loadOpo(course.slug);
+    q.guided.completedDates=q.guided.completedDates||[];
+    if(q.guided.completedDates.indexOf(today())<0)q.guided.completedDates.push(today());
+    saveOpo(course.slug,q)}
+  saveGuided(course,null);
+}
+function advanceGuided(course,done){
+  var g=flushGuided(course)||guidedState(course);if(!g)return null;
+  var blocks=guidedBlocks(course,g.kind);
+  if(done)g.done[g.block]=true;else g.skipped[g.block]=true;
+  var next=-1;
+  for(var i=0;i<blocks.length;i++)if(!g.done[i]&&!g.skipped[i]){next=i;break}
+  if(next<0){completeGuided(course);return null}
+  g.block=next;g.base=0;g.logged=0;g.startedAt=Date.now();
+  saveGuided(course,g);
+  return g;
+}
+function startGuidedBlock(course){
+  var g=guidedState(course);
+  if(!g){goto("curso");return}
+  if(!g.startedAt){g.startedAt=Date.now();saveGuided(course,g)}
+  state.sesionOpen=true;
+  var blocks=guidedBlocks(course,g.kind),block=blocks[g.block];
+  var tema=temaById(course,g.temaId);
+  /* Si ya marcó leídos todos los epígrafes, Continuar pasa al descanso. */
+  if(block.key==="leer"&&tema.desarrollo&&tema.desarrollo.length){
+    var v=progView(course),leidos=(v.read[tema.id]||[]).length;
+    if(leidos>=tema.desarrollo.length){
+      var ng=advanceGuided(course,true);
+      if(ng){startGuidedBlock(course);return}
+      goto("curso");return;
+    }
+  }
+  if(block.key==="descanso"){
+    goto("curso");
+    var panel=$("#tdBloques");
+    if(panel&&panel.scrollIntoView)panel.scrollIntoView({behavior:"smooth",block:"start"});
+    return;
+  }
+  var acc=bloqueAccion(course,block,tema,g,g.block);
+  if(acc){acc.fn();return}
+  goto("curso");
+}
+function sesionQKey(item){return item&&item.num?"n"+item.num:"q"+String(item&&item.q||"")}
+function markSesionSeen(course,cfg){
+  if(!cfg||!cfg.sesion)return;
+  var g=guidedMatches(course,cfg.sesion);if(!g)return;
+  g.actions=g.actions||{};
+  var seen=g.actions.testSeen||[];
+  cfg.items.forEach(function(item){var k=sesionQKey(item);
+    if(seen.indexOf(k)<0)seen.push(k)});
+  g.actions.testSeen=seen.slice(-300);
+  saveGuided(course,g);
+}
+function sesionTestConfig(course,tema,extra,excludeItems){
+  var g=guidedState(course);
+  var pool=tema.preguntas.concat(tema.practicas||[]);
+  var seen={};
+  ((g&&g.actions&&g.actions.testSeen)||[]).forEach(function(k){seen[k]=1});
+  (excludeItems||[]).forEach(function(item){seen[sesionQKey(item)]=1});
+  var unseen=pool.filter(function(q){return !seen[sesionQKey(q)]});
+  var chosen=pick(unseen,Math.min(10,unseen.length));
+  if(chosen.length<10){
+    var rest=pool.filter(function(q){return chosen.indexOf(q)<0});
+    chosen=chosen.concat(pick(rest,Math.min(10-chosen.length,rest.length)));
+  }
+  var cfg=temaTest(course,tema);
+  cfg.items=prep(chosen);
+  cfg.title="Sesión de hoy · Bloque 3 · Test"+(extra?" · 10 más":"")+" · "+tema.label;
+  cfg.subtitle=tema.title+" · bloque 3 de la sesión";
+  cfg.sesion=g?guidedTag(course,g,g.block):null;
+  cfg.sesionExtra=!!extra;
+  return cfg;
 }
 function saveGuided(course,g){
   if(course.slug==="age"){var p=loadAge();
-    p.guided.state=g?JSON.stringify({v:1,date:g.date,kind:g.kind,
+    p.guided.state=g?JSON.stringify({v:1,date:g.date,kind:g.kind,temaId:g.temaId,
       tema:Number(String(g.temaId).replace("T","")),block:g.block,base:g.base,
       startedAt:g.startedAt,logged:g.logged,done:g.done,skipped:g.skipped,
       actions:g.actions||{},extra:g.extra||0}):null;
@@ -2024,40 +2142,49 @@ function renderTuDia(course,v,rec){
       startedAt:Date.now(),logged:0,done:blocks.map(function(){return false}),
       skipped:blocks.map(function(){return false}),actions:{},extra:0};
       saveGuided(course,g);}
-    else if(!g.startedAt){g.startedAt=Date.now();saveGuided(course,g)}
-    state.sesionOpen=true;
-    var acc=bloqueAccion(course,blocks[g.block],tema);
-    if(acc){acc.fn();return}
-    /* Descanso: no hay pantalla a la que ir; se muestra el bloque */
-    renderCurso();
-    var panel=$("#tdBloques");
-    if(panel&&panel.scrollIntoView)panel.scrollIntoView({behavior:"smooth",block:"start"});
+    startGuidedBlock(course);
   });
   bindBloques(course,g,blocks,tema);
 }
-function bloqueAccion(course,block,tema){
+function bloqueAccion(course,block,tema,g,idx){
+  var tag=g?guidedTag(course,g,idx):null;
   switch(block.key){
     case "leer":return{label:"Leer ahora",fn:function(){openReader(tema.id)}};
-    case "test":return{label:"Hacer el test",fn:function(){askMode(temaTest(course,tema))}};
-    case "repaso":case "repasoLargo":return{label:"Repasar fallos",fn:function(){startFallos()}};
-    case "psico":return{label:"Ejercicios",fn:function(){startPsico()}};
+    case "test":return{label:"Hacer el test del bloque 3",fn:function(){askMode(sesionTestConfig(course,tema,false))}};
+    case "repaso":case "repasoLargo":return{label:"Repasar fallos",fn:function(){startFallos(tag)}};
+    case "psico":return{label:"Ejercicios",fn:function(){startPsico(tag)}};
     case "supuesto":return{label:"Ir a simulacros",fn:function(){goto("simulacros")}};
-    case "mezclado":return{label:"Test mezclado",fn:function(){startMezclado()}};
+    case "mezclado":return{label:"Test mezclado",fn:function(){startMezclado(tag)}};
     case "simulacro":return{label:"Ir a simulacros",fn:function(){goto("simulacros")}};
     default:return null;
   }
 }
 function renderBloques(course,g,blocks,tema){
   var html='<div class="td-bloques">'+blocks.map(function(b,i){
-    var hecho=g&&g.done[i],actual=g&&g.block===i&&!hecho;
-    var acc=bloqueAccion(course,b,tema);
-    return '<div class="td-bloque'+(hecho?" hecho":actual?" actual":"")+'">'+
+    var hecho=g&&g.done[i],saltado=g&&g.skipped[i],actual=g&&g.block===i&&!hecho&&!saltado;
+    var acc=actual?bloqueAccion(course,b,tema,g,i):null;
+    var estado=hecho?'<span class="td-hecho-tag">Hecho</span>'
+      :saltado?'<span class="td-hecho-tag">Saltado</span>'
+      :actual?(b.key==="descanso"?'<span class="td-hecho-tag">Descansando</span>'
+        :acc?'<button type="button" class="linkbtn" data-bloque-go="'+i+'">'+acc.label+" →</button>":"")
+      :'<span class="muted small">Después</span>';
+    return '<div class="td-bloque'+(hecho||saltado?" hecho":actual?" actual":"")+'">'+
       '<span class="td-bloque-num" aria-hidden="true">'+(hecho?"✓":i+1)+"</span>"+
-      '<span class="td-bloque-main"><b>'+esc(b.title)+"</b><span>"+b.minutes+" min"+
+      '<span class="td-bloque-main"><b>Bloque '+(i+1)+" · "+esc(b.title)+"</b><span>"+b.minutes+" min"+
       (actual&&g.startedAt?" · en curso, "+fmtTime(guidedElapsed(course,g)):"")+"</span></span>"+
-      (hecho?'<span class="td-hecho-tag">Hecho</span>'
-        :acc?'<button type="button" class="linkbtn" data-bloque-go="'+i+'">'+acc.label+" →</button>":"")+
-      "</div>"}).join("")+"</div>";
+      estado+"</div>"}).join("")+"</div>";
+  if(g&&blocks[g.block]&&blocks[g.block].key==="descanso"){
+    var restante=Math.max(0,blocks[g.block].minutes*60-Math.floor(guidedElapsed(course,g)));
+    var siguiente=blocks[g.block+1];
+    html+='<div class="card" style="margin-top:14px;text-align:center;padding:20px 16px">'+
+      '<p class="td-label" style="margin:0">Bloque '+(g.block+1)+' · Descanso</p>'+
+      '<p id="tdDescansoTime" style="font-size:2.4rem;font-weight:800;margin:8px 0">'+fmtTime(restante)+"</p>"+
+      '<p class="muted" style="margin:0 0 14px">'+(restante>0?"Descansa. Cuando termines, seguimos en orden."
+        :"Descanso terminado. Seguimos en orden.")+"</p>"+
+      '<div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">'+
+      '<button type="button" class="btn" id="tdDescansoSeguir">Seguir'+(siguiente?" al bloque "+(g.block+2)+" · "+esc(siguiente.title):"")+"</button>"+
+      '<button type="button" class="btn ghost" id="tdDescansoSaltar">Saltar descanso</button></div></div>';
+  }
   if(g){
     html+='<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">'+
       (g.startedAt?'<button type="button" class="btn ghost" id="tdPause">Pausar</button>'
@@ -2065,7 +2192,8 @@ function renderBloques(course,g,blocks,tema){
       '<button type="button" class="btn ghost" id="tdDoneBlock">Marcar bloque hecho</button>'+
       '<button type="button" class="btn ghost" id="tdSkipBlock">Saltar bloque</button>'+
       '<button type="button" class="btn ghost" id="tdEnd">Terminar sesión</button></div>'+
-      '<p class="td-note">El tiempo de cada bloque (menos el descanso) suma en tu meta de hoy de '+esc(course.short)+'.</p>';
+      '<p class="td-note">La sesión sigue los bloques en orden y con el mismo '+esc(course.unidad)+
+      ' hasta completarla o cerrarla. El tiempo de cada bloque (menos el descanso) suma en tu meta de hoy de '+esc(course.short)+'.</p>';
   }else{
     html+='<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">'+
       '<button type="button" class="btn ghost" data-kind="normal">Sesión normal</button>'+
@@ -2077,7 +2205,8 @@ function renderBloques(course,g,blocks,tema){
 function bindBloques(course,g,blocks,tema){
   $$("#tdBloques [data-bloque-go]").forEach(function(btn){
     btn.addEventListener("click",function(){
-      var acc=bloqueAccion(course,blocks[+btn.dataset.bloqueGo],tema);
+      if(!g||+btn.dataset.bloqueGo!==g.block)return;
+      var acc=bloqueAccion(course,blocks[g.block],tema,g,g.block);
       if(acc)acc.fn();
     })});
   $$("#tdBloques [data-kind]").forEach(function(btn){
@@ -2087,25 +2216,29 @@ function bindBloques(course,g,blocks,tema){
         startedAt:Date.now(),logged:0,done:bl.map(function(){return false}),
         skipped:bl.map(function(){return false}),actions:{},extra:0});
       state.sesionOpen=true;
-      var acc=bloqueAccion(course,bl[0],tema);
-      if(acc){acc.fn();return}
-      renderCurso();
+      startGuidedBlock(course);
     })});
-  function advance(done){
-    g=flushGuided(course)||g;
-    if(done)g.done[g.block]=true;else g.skipped[g.block]=true;
-    if(g.block>=blocks.length-1){
-      /* sesión completa */
-      if(course.slug==="age"){var p=loadAge();
-        var dates=p.guided.completedDates||[];
-        if(dates.indexOf(today())<0)dates.push(today());
-        p.guided.completedDates=dates.slice(-120);saveAge(p);
-      }else{var q=loadOpo(course.slug);
-        if(q.guided.completedDates.indexOf(today())<0)q.guided.completedDates.push(today());
-        saveOpo(course.slug,q)}
-      saveGuided(course,null);
-    }else{g.block++;g.base=0;g.logged=0;g.startedAt=Date.now();saveGuided(course,g)}
+  function advance(done,entrar){
+    var ng=advanceGuided(course,done);
+    state.sesionOpen=true;
+    if(ng&&entrar){startGuidedBlock(course);return}
     renderCurso();
+    var panel=$("#tdBloques");
+    if(panel&&panel.scrollIntoView)panel.scrollIntoView({behavior:"smooth",block:"start"});
+  }
+  var descansoSeguir=$("#tdDescansoSeguir"),descansoSaltar=$("#tdDescansoSaltar");
+  if(descansoSeguir)descansoSeguir.addEventListener("click",function(){advance(true,true)});
+  if(descansoSaltar)descansoSaltar.addEventListener("click",function(){advance(false,true)});
+  if(window.__tdDescansoTimer)clearInterval(window.__tdDescansoTimer);
+  if(g&&blocks[g.block]&&blocks[g.block].key==="descanso"&&g.startedAt){
+    window.__tdDescansoTimer=setInterval(function(){
+      var el=$("#tdDescansoTime");
+      if(!el){clearInterval(window.__tdDescansoTimer);return}
+      var gg=guidedState(course);if(!gg){clearInterval(window.__tdDescansoTimer);return}
+      var rest=Math.max(0,blocks[gg.block].minutes*60-Math.floor(guidedElapsed(course,gg)));
+      el.textContent=fmtTime(rest);
+      if(rest<=0)clearInterval(window.__tdDescansoTimer);
+    },1000);
   }
   var pause=$("#tdPause"),resume=$("#tdResume"),doneB=$("#tdDoneBlock"),
       skipB=$("#tdSkipBlock"),endB=$("#tdEnd");
@@ -2190,6 +2323,7 @@ function saveQuizState(){
     flags:q.flags,revealed:q.revealed,secondsLeft:q.secondsLeft,elapsed:q.elapsed,
     cfg:{title:q.cfg.title,subtitle:q.cfg.subtitle,kind:q.cfg.kind,topic:q.cfg.topic,
       temaId:q.cfg.temaId,minutes:q.cfg.minutes,items:q.cfg.items,parts:q.cfg.parts||null,
+      sesion:q.cfg.sesion||null,sesionExtra:!!q.cfg.sesionExtra,
       simId:q.cfg.simId||null}});
 }
 function clearQuizState(){try{localStorage.removeItem("aula-ss-quiz-v1")}catch(e){}}
@@ -2395,6 +2529,7 @@ function finishQuiz(auto){
       ageRes=ageEval(partsRes[0].ok,partsRes[0].bad,partsRes[1].ok,partsRes[1].bad);
   }
   try{recordQuiz(course,cfg,q.answers,seconds,partsRes,ageRes)}catch(e){}
+  try{markSesionSeen(course,cfg)}catch(e){}
   try{renderResult(cfg,q,partsRes,ageRes,auto)}catch(e){}
   $("#testRun").hidden=true;$("#testResult").hidden=false;
   window.scrollTo({top:0});
@@ -2537,6 +2672,36 @@ function renderResult(cfg,q,partsRes,ageRes,auto){
       (item.steps?"<ol class='steps'>"+item.steps.map(function(s){return "<li>"+esc(s)+"</li>"}).join("")+"</ol>":"")+
       "</article>";
   }).join("");
+  var sa=$("#sesionResultActions");
+  if(sa){
+    sa.innerHTML="";
+    var sg=guidedMatches(state.course,cfg.sesion);
+    if(sg){
+      var sblocks=guidedBlocks(state.course,sg.kind);
+      var nextB=sblocks[sg.block+1];
+      var addBtn=cfg.sesion.key==="test"
+        ?'<button type="button" class="btn" id="sesionAdd10">Añadir 10 preguntas más</button>':"";
+      sa.innerHTML='<span style="flex-basis:100%" class="muted small">Sesión de hoy · Bloque '+(sg.block+1)+
+        " de "+sblocks.length+" · "+esc(sblocks[sg.block].title)+"</span>"+addBtn+
+        '<button type="button" class="btn '+(addBtn?"ghost":"")+'" id="sesionNext">'+
+        (nextB?"Seguir al bloque "+(sg.block+2)+" · "+esc(nextB.title):"Completar sesión")+"</button>"+
+        '<button type="button" class="btn ghost" id="sesionBack">Volver a la sesión</button>';
+      var ab=$("#sesionAdd10");
+      if(ab)ab.addEventListener("click",function(){
+        var tema=temaById(state.course,sg.temaId);
+        var cfg2=sesionTestConfig(state.course,tema,true,q.cfg.items);
+        if(!cfg2.items.length){alert0("No quedan preguntas de este tema en el banco.");return}
+        var mode=q.mode;state.quiz=null;startQuiz(cfg2,mode);
+      });
+      $("#sesionNext").addEventListener("click",function(){
+        var ng=advanceGuided(state.course,true);state.quiz=null;
+        if(ng)startGuidedBlock(state.course);else goto("curso");
+      });
+      $("#sesionBack").addEventListener("click",function(){
+        state.quiz=null;state.sesionOpen=true;goto("curso");
+      });
+    }
+  }
 }
 
 /* ================= Pantalla de test ================= */
@@ -2640,18 +2805,25 @@ function ageFallos(){
     .sort(function(a,b){return a.due<b.due?-1:1})
     .map(function(r){return map[r.num]});
 }
-function startFallos(){
+function startFallos(tag){
   var c=state.course,items;
   if(c.slug==="age")items=ageFallos().slice(0,20);
   else{var v=progView(c);
     items=v.due.slice(0,20).map(function(r){
       return{q:r.q,o:r.o,c:r.c,e:r.e,tema:r.tema}})}
   if(!items.length){
+    if(tag&&guidedMatches(c,tag)){
+      alert0("No tienes fallos pendientes: bloque dado por hecho y seguimos en orden.");
+      var ng=advanceGuided(c,true);
+      if(ng)startGuidedBlock(c);else goto("curso");
+      return;
+    }
     alert0("No tienes fallos pendientes de repaso en "+c.short+". Cuando falles una pregunta, volverá aquí al día siguiente y luego a los 3, 7 y 15 días.");
     return;
   }
-  askMode({title:"Repaso de fallos",subtitle:"Repetición espaciada 1-3-7-15 días",
-    items:prep(items),kind:"repaso",topic:"repaso",minutes:null});
+  askMode({title:(tag?"Sesión de hoy · Bloque "+(tag.block+1)+" · ":"")+"Repaso de fallos",
+    subtitle:"Repetición espaciada 1-3-7-15 días",
+    items:prep(items),kind:"repaso",topic:"repaso",minutes:null,sesion:tag||null});
 }
 function startMarcadas(){
   var c=state.course,items;
@@ -2664,18 +2836,20 @@ function startMarcadas(){
   askMode({title:"Preguntas marcadas",subtitle:"Las que marcaste para revisar",
     items:prep(items),kind:"marcadas",topic:"marcadas",minutes:null});
 }
-function startPsico(){
+function startPsico(tag){
   var pool=DATA.age.psico.map(function(q){
     return{num:q[0],topic:q[1],level:q[2],q:q[3],o:q[4],c:q[5],steps:q[6],hint:q[7],
       tema:"Psicotécnicos · "+q[1],e:""}});
-  askMode({title:"Ejercicios psicotécnicos",subtitle:"Ecuaciones, porcentajes y series",
-    items:prep(pick(pool,10)),kind:"psico",topic:"aprendizaje",minutes:null});
+  askMode({title:(tag?"Sesión de hoy · Bloque "+(tag.block+1)+" · ":"")+"Ejercicios psicotécnicos",
+    subtitle:"Ecuaciones, porcentajes y series",
+    items:prep(pick(pool,10)),kind:"psico",topic:"aprendizaje",minutes:null,sesion:tag||null});
 }
-function startMezclado(){
+function startMezclado(tag){
   var c=state.course,pool=[];
   c.temas.forEach(function(t){pool=pool.concat(t.preguntas)});
-  askMode({title:"Test mezclado",subtitle:"De todas las áreas",
-    items:prep(pick(pool,20)),kind:"test",topic:"mezclado",minutes:null});
+  askMode({title:(tag?"Sesión de hoy · Bloque "+(tag.block+1)+" · ":"")+"Test mezclado",
+    subtitle:"De todas las áreas",
+    items:prep(pick(pool,20)),kind:"test",topic:"mezclado",minutes:null,sesion:tag||null});
 }
 function alert0(msg){
   var el=$("#toast");el.textContent=msg;el.hidden=false;
@@ -3329,8 +3503,19 @@ function renderReader(){
   var idx=c.temas.indexOf(t);
   var prev=c.temas[idx-1],next=c.temas[idx+1];
   var hl=highlightsFor(c,t);
+  var sg=guidedState(c);
+  var sblocks=sg?guidedBlocks(c,sg.kind):[];
+  var sesionLeer=!!(sg&&sg.temaId===t.id&&sblocks[sg.block]&&sblocks[sg.block].key==="leer");
+  var sesionNext=sesionLeer?sblocks[sg.block+1]:null;
+  var sesionBanner=sesionLeer
+    ?'<div class="card" style="margin:12px 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap">'+
+      '<span style="flex:1;min-width:210px"><b>Sesión de hoy · Bloque 1 de '+sblocks.length+' · Leer el '+esc(c.unidad)+'</b><br>'+
+      '<span class="muted small">Al terminar de leer, sigue el bloque 2'+(sesionNext?" · "+esc(sesionNext.title):"")+'.</span></span>'+
+      '<button type="button" class="btn" data-sesion-leido>He terminado de leer · Ir al '+(sesionNext?esc(sesionNext.title.toLowerCase()):"siguiente bloque")+"</button></div>"
+    :"";
   $("#temaReader").innerHTML=
     '<button type="button" class="btn ghost" id="readerBack" style="padding:9px 14px">← Temario de '+esc(c.short)+"</button>"+hlToolbarHTML()+
+    sesionBanner+
     '<div class="reader-head"><p class="eyebrow" style="margin:0">'+esc(t.label)+" · "+esc(t.bloque||"")+"</p>"+
     '<h1 style="font-size:1.5rem;margin-top:5px">'+esc(t.title)+"</h1>"+
     '<div class="reader-meta"><span class="chip">'+secs.length+" epígrafes</span>"+
@@ -3359,10 +3544,17 @@ function renderReader(){
         (leidos.indexOf(i)>=0?"✓ Epígrafe leído (pulsa para desmarcar)":"Marcar epígrafe como leído")+
         "</button></article>";
     }).join("")+"</div>"+
+    (sesionLeer?'<div style="display:flex;justify-content:center;margin:18px 0"><button type="button" class="btn" data-sesion-leido>He terminado de leer · Ir al '+(sesionNext?esc(sesionNext.title.toLowerCase()):"siguiente bloque")+"</button></div>":"")+
     '<div class="tema-nav">'+
     (prev?'<button type="button" class="btn ghost" data-nav-tema="'+prev.id+'">← '+esc(prev.label)+"</button>":"")+
     (next?'<button type="button" class="btn" data-nav-tema="'+next.id+'">'+esc(next.label)+" →</button>":"")+
     "</div>";
+  $$("#temaReader [data-sesion-leido]").forEach(function(b){
+    b.addEventListener("click",function(){
+      advanceGuided(c,true);state.sesionOpen=true;goto("curso");
+      var panel=$("#tdBloques");
+      if(panel&&panel.scrollIntoView)panel.scrollIntoView({behavior:"smooth",block:"start"});
+    })});
   $("#readerBack").addEventListener("click",renderTemario);
   $("#readerPlantillas").addEventListener("click",function(){openPlantillas(t.id)});
   $("#readerTest").addEventListener("click",function(){askMode(temaTest(c,t))});
@@ -3630,7 +3822,7 @@ function init(){
       items:prep(shuffle(cfg.items.map(function(x){
         var o={};for(var k in x)o[k]=x[k];return o}))),
       kind:cfg.kind,topic:cfg.topic,temaId:cfg.temaId,minutes:cfg.minutes,
-      parts:cfg.parts,simId:cfg.simId});
+      parts:cfg.parts,simId:cfg.simId,sesion:cfg.sesion||null,sesionExtra:!!cfg.sesionExtra});
   });
   $("#backTemas").addEventListener("click",function(){state.quiz=null;renderTestHome()});
   $("#zoomClose").addEventListener("click",function(){$("#zoomOverlay").hidden=true});
@@ -3732,7 +3924,7 @@ return{montar:montar,conteo:function(){return{banco:BANCO.length,supuestos:SUPUE
    un test/simulacro no se recarga: sale un botón discreto «Actualizar».
    En cada publicación hay que subir el marcador AULA_VERSION de abajo y
    el version.json junto a index.html con el mismo valor (fecha AAAAMMDDHHMM). */
-window.AULA_VERSION="202612261445";
+window.AULA_VERSION="202612261500";
 (function(){
   var comprobando=false;
   function enExamen(){
