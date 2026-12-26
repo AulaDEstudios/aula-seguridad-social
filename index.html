@@ -2000,7 +2000,13 @@ function renderTuDia(course,v,rec){
       skipped:blocks.map(function(){return false}),actions:{},extra:0};
       saveGuided(course,g);}
     else if(!g.startedAt){g.startedAt=Date.now();saveGuided(course,g)}
-    state.sesionOpen=true;renderCurso();
+    state.sesionOpen=true;
+    var acc=bloqueAccion(course,blocks[g.block],tema);
+    if(acc){acc.fn();return}
+    /* Descanso: no hay pantalla a la que ir; se muestra el bloque */
+    renderCurso();
+    var panel=$("#tdBloques");
+    if(panel&&panel.scrollIntoView)panel.scrollIntoView({behavior:"smooth",block:"start"});
   });
   bindBloques(course,g,blocks,tema);
 }
@@ -2055,7 +2061,10 @@ function bindBloques(course,g,blocks,tema){
       saveGuided(course,{v:1,date:today(),kind:kind,temaId:tema.id,block:0,base:0,
         startedAt:Date.now(),logged:0,done:bl.map(function(){return false}),
         skipped:bl.map(function(){return false}),actions:{},extra:0});
-      state.sesionOpen=true;renderCurso();
+      state.sesionOpen=true;
+      var acc=bloqueAccion(course,bl[0],tema);
+      if(acc){acc.fn();return}
+      renderCurso();
     })});
   function advance(done){
     g=flushGuided(course)||g;
@@ -3485,7 +3494,7 @@ return{montar:montar,conteo:function(){return{banco:BANCO.length,supuestos:SUPUE
    un test/simulacro no se recarga: sale un botón discreto «Actualizar».
    En cada publicación hay que subir el marcador AULA_VERSION de abajo y
    el version.json junto a index.html con el mismo valor (fecha AAAAMMDDHHMM). */
-window.AULA_VERSION="202612261009";
+window.AULA_VERSION="202612261140";
 (function(){
   var comprobando=false;
   function enExamen(){
