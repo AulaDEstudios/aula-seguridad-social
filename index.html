@@ -799,16 +799,9 @@ footer a{color:var(--teal-dark);font-weight:700}
 mark.hl{border-radius:4px;padding:0 1px;color:inherit}
 .toast{position:fixed;left:16px;right:16px;bottom:calc(88px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));z-index:90;background:#12242e;color:#fff;border-radius:14px;padding:14px 17px;box-shadow:0 18px 40px -14px rgba(10,32,42,.55);max-width:640px;margin:0 auto}
 @media (min-width:900px){.toast{bottom:24px}}
-.aula-backup{margin-top:14px}
-.aula-backup h3{font-size:1.12rem}
-.aula-backup p{color:var(--muted)}
-.aula-backup textarea{width:100%;margin-top:9px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);padding:11px 13px;font-size:.86rem;word-break:break-all;resize:vertical}
-.aula-backup label.aula-backup-label{display:block;margin-top:16px;font-weight:700}
 .aula-quiz-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:13px}
 .aula-btn{display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:12px;padding:12px 20px;font-weight:700;background:var(--teal);color:#fff;cursor:pointer}
 .aula-btn-soft{display:inline-flex;align-items:center;justify-content:center;border:1.5px solid var(--line);border-radius:12px;padding:12px 20px;font-weight:700;background:var(--surface);color:var(--teal-dark);cursor:pointer}
-.aula-backup-confirm{margin-top:14px;border:1px solid var(--line);border-radius:13px;padding:14px;background:var(--surface2)}
-.aula-backup-status{font-weight:600;color:var(--ink)}
 </style>
 </head>
 <body>
@@ -1214,7 +1207,6 @@ mark.hl{border-radius:4px;padding:0 1px;color:inherit}
         <button type="submit" class="btn">Enviar por correo</button>
       </form>
     </div>
-    <div class="card" style="margin-top:14px"><div id="aula-backup-slot"></div></div>
   </section>
 
   <!-- ============ MI PERFIL ============ -->
@@ -1339,7 +1331,7 @@ mark.hl{border-radius:4px;padding:0 1px;color:inherit}
             <svg class="chev" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
           </button>
           <div class="perfil-panel" id="panelPrivacidad" hidden>
-            <p>Aula Seguridad Social es gratuita: no hay pagos ni suscripciones. Sin cuenta: tu progreso se guarda en tu navegador, en este aparato.</p>
+            <p>Aula Seguridad Social es gratuita: no hay pagos ni suscripciones. Con tu cuenta, tu progreso se sincroniza entre tus aparatos.</p>
             <p>Cuando llegue el registro para sincronizar tu progreso entre aparatos, te pediremos permiso antes de guardar nada fuera de tu dispositivo. Sin cookies publicitarias ni venta de datos.</p>
             <p>Para cualquier duda sobre tus datos, escríbenos desde <button type="button" class="linkbtn" data-goto="ayuda" style="padding:0">Ayuda</button> o a <a href="mailto:auladestudios@gmail.com" style="color:var(--teal-dark);font-weight:700">auladestudios@gmail.com</a>.</p>
           </div>
@@ -3429,259 +3421,6 @@ function init(){
 document.addEventListener("DOMContentLoaded",init);
 
 </script>
-<script>
-(function () {
-        var KEY_RE = /^aula-ss-/;
-
-        function collect() {
-          var datos = {};
-          try {
-            for (var i = 0; i < localStorage.length; i++) {
-              var k = localStorage.key(i);
-              if (k && KEY_RE.test(k)) datos[k] = localStorage.getItem(k);
-            }
-          } catch (e) {}
-          return { v: 1, fecha: new Date().toISOString(), datos: datos };
-        }
-
-        function b64url(bytes) {
-          var bin = "";
-          for (var i = 0; i < bytes.length; i += 0x8000) {
-            bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-          }
-          return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-        }
-        function unb64url(str) {
-          var b64 = str.replace(/-/g, "+").replace(/_/g, "/");
-          while (b64.length % 4) b64 += "=";
-          var bin = atob(b64), bytes = new Uint8Array(bin.length);
-          for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-          return bytes;
-        }
-        function streamBytes(stream) {
-          return new Response(stream).arrayBuffer().then(function (buf) {
-            return new Uint8Array(buf);
-          });
-        }
-
-        function encode(payload) {
-          var json = JSON.stringify(payload);
-          var bytes = new TextEncoder().encode(json);
-          if (typeof CompressionStream !== "undefined") {
-            var cs = new CompressionStream("gzip");
-            var writer = cs.writable.getWriter();
-            writer.write(bytes); writer.close();
-            return streamBytes(cs.readable).then(function (gz) {
-              return "AULA1G." + b64url(gz);
-            }).catch(function () { return "AULA1." + b64url(bytes); });
-          }
-          return Promise.resolve("AULA1." + b64url(bytes));
-        }
-
-        function decode(text) {
-          var t = String(text || "").replace(/\s+/g, "");
-          if (!t) return Promise.reject(new Error("vacio"));
-          if (t.charAt(0) === "{") {
-            try { return Promise.resolve(JSON.parse(t)); }
-            catch (e) { return Promise.reject(e); }
-          }
-          var gz = t.indexOf("AULA1G.") === 0;
-          var plain = t.indexOf("AULA1.") === 0;
-          if (!gz && !plain) return Promise.reject(new Error("formato"));
-          var bytes;
-          try { bytes = unb64url(t.slice(gz ? 7 : 6)); }
-          catch (e) { return Promise.reject(e); }
-          if (!gz) {
-            try { return Promise.resolve(JSON.parse(new TextDecoder().decode(bytes))); }
-            catch (e) { return Promise.reject(e); }
-          }
-          if (typeof DecompressionStream === "undefined") return Promise.reject(new Error("gzip"));
-          var ds = new DecompressionStream("gzip");
-          var writer = ds.writable.getWriter();
-          writer.write(bytes); writer.close();
-          return streamBytes(ds.readable).then(function (out) {
-            return JSON.parse(new TextDecoder().decode(out));
-          });
-        }
-
-        function validPayload(p) {
-          return p && typeof p === "object" && p.datos && typeof p.datos === "object" &&
-            Object.keys(p.datos).length > 0;
-        }
-
-        function applyPayload(p) {
-          var viejas = [];
-          for (var i = 0; i < localStorage.length; i++) {
-            var k = localStorage.key(i);
-            if (k && KEY_RE.test(k)) viejas.push(k);
-          }
-          viejas.forEach(function (k) { localStorage.removeItem(k); });
-          Object.keys(p.datos).forEach(function (k) {
-            if (KEY_RE.test(k) && typeof p.datos[k] === "string") {
-              localStorage.setItem(k, p.datos[k]);
-            }
-          });
-        }
-
-        function fechaTexto(iso) {
-          var d = new Date(iso);
-          if (isNaN(d.getTime())) return "";
-          return d.toLocaleDateString("es-ES", { day: "numeric", month: "long", year: "numeric" }) +
-            " a las " + d.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
-        }
-
-
-        function render(slot) {
-          slot.innerHTML =
-            '<div class="aula-backup">' +
-              "<h3>Guardar y recuperar mi progreso</h3>" +
-              "<p>Tu progreso se guarda en este navegador. Si entras desde WhatsApp o cambias de móvil, genera un código aquí y pégalo en Ayuda del otro navegador para recuperar todo tu progreso de Seguridad Social: test, simulacros, subrayados, meta y sesiones.</p>" +
-              '<div class="aula-quiz-actions">' +
-                '<button type="button" class="aula-btn" data-act="gen">Generar código de copia</button>' +
-                '<button type="button" class="aula-btn-soft" data-act="dl">Descargar copia (archivo)</button>' +
-              "</div>" +
-              '<textarea data-role="code" rows="4" readonly hidden aria-label="Código de copia de tu progreso"></textarea>' +
-              '<div class="aula-quiz-actions" data-role="copyrow" hidden>' +
-                '<button type="button" class="aula-btn" data-act="copy">Copiar código</button>' +
-              "</div>" +
-              '<label class="aula-backup-label" for="aula-backup-paste">Recuperar desde un código</label>' +
-              '<textarea id="aula-backup-paste" data-role="paste" rows="4" placeholder="Pega aquí el código de copia"></textarea>' +
-              '<div class="aula-quiz-actions">' +
-                '<button type="button" class="aula-btn" data-act="restore">Recuperar progreso</button>' +
-                '<label class="aula-btn-soft aula-backup-file">Recuperar desde archivo' +
-                  '<input type="file" data-role="file" accept=".txt,.json,text/plain,application/json" hidden>' +
-                "</label>" +
-              "</div>" +
-              '<div class="aula-backup-confirm" data-role="confirm" hidden>' +
-                '<p data-role="confirm-text"></p>' +
-                '<div class="aula-quiz-actions">' +
-                  '<button type="button" class="aula-btn" data-act="confirm-yes">Sí, recuperar</button>' +
-                  '<button type="button" class="aula-btn-soft" data-act="confirm-no">Cancelar</button>' +
-                "</div>" +
-              "</div>" +
-              '<p class="aula-backup-status" data-role="status" role="status" aria-live="polite"></p>' +
-            "</div>";
-
-          var codeEl = slot.querySelector('[data-role="code"]');
-          var copyRow = slot.querySelector('[data-role="copyrow"]');
-          var pasteEl = slot.querySelector('[data-role="paste"]');
-          var statusEl = slot.querySelector('[data-role="status"]');
-          var confirmEl = slot.querySelector('[data-role="confirm"]');
-          var confirmText = slot.querySelector('[data-role="confirm-text"]');
-          var pending = null;
-
-          function status(msg) { statusEl.textContent = msg; }
-
-          function makeCode() {
-            var payload = collect();
-            if (!Object.keys(payload.datos).length) {
-              status("Todavía no hay progreso guardado en este navegador que copiar.");
-              return Promise.resolve(null);
-            }
-            return encode(payload).then(function (code) {
-              codeEl.value = code;
-              codeEl.hidden = false;
-              copyRow.hidden = false;
-              return code;
-            });
-          }
-
-          function askRestore(payload) {
-            slot.querySelector('[data-act="confirm-yes"]').textContent = "Sí, recuperar";
-            if (!validPayload(payload) ||
-                !Object.keys(payload.datos).some(function (k) { return KEY_RE.test(k); })) {
-              status("Ese código no parece una copia válida de Aula Seguridad Social. Revisa que lo has pegado entero.");
-              return;
-            }
-            pending = payload;
-            var f = fechaTexto(payload.fecha);
-            confirmText.textContent = "Se sustituirá el progreso de este navegador por el de la copia" +
-              (f ? " del " + f : "") + ". ¿Seguir?";
-            confirmEl.hidden = false;
-            status("");
-            confirmEl.scrollIntoView({ block: "nearest" });
-          }
-
-          slot.addEventListener("click", function (e) {
-            var btn = e.target.closest("[data-act]");
-            if (!btn) return;
-            var act = btn.getAttribute("data-act");
-            if (act === "gen") {
-              makeCode().then(function (code) {
-                if (code) status("Código generado. Cópialo y guárdalo, o pégalo en el otro navegador en Ayuda.");
-              });
-            } else if (act === "copy") {
-              var done = function () { status("Código copiado. Pégalo en Ayuda del navegador donde quieras recuperar tu progreso."); };
-              if (navigator.clipboard && navigator.clipboard.writeText) {
-                navigator.clipboard.writeText(codeEl.value).then(done, function () {
-                  codeEl.select(); document.execCommand("copy"); done();
-                });
-              } else {
-                codeEl.select(); document.execCommand("copy"); done();
-              }
-            } else if (act === "dl") {
-              makeCode().then(function (code) {
-                if (!code) return;
-                var blob = new Blob([code], { type: "text/plain;charset=utf-8" });
-                var a = document.createElement("a");
-                a.href = URL.createObjectURL(blob);
-                a.download = "mi-progreso-aula-seguridad-social.txt";
-                document.body.appendChild(a);
-                a.click();
-                a.remove();
-                setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
-                status("Copia descargada. En el otro navegador, entra en Ayuda y usa «Recuperar desde archivo».");
-              });
-            } else if (act === "restore") {
-              if (!pasteEl.value.trim()) {
-                status("Pega primero el código de copia en el cuadro de arriba.");
-                pasteEl.focus();
-                return;
-              }
-              decode(pasteEl.value).then(askRestore, function () {
-                status("Ese código no parece una copia válida de Aula Seguridad Social. Revisa que lo has pegado entero.");
-              });
-            } else if (act === "confirm-yes") {
-              if (!pending) return;
-              try {
-                applyPayload(pending);
-                status("Progreso recuperado. Recargando…");
-                setTimeout(function () { location.reload(); }, 600);
-              } catch (err) {
-                status("No se ha podido guardar en este navegador. Prueba abriendo la página en Safari o Chrome, no dentro de WhatsApp.");
-              }
-            } else if (act === "confirm-no") {
-              pending = null;
-              confirmEl.hidden = true;
-              status("Cancelado; tu progreso de este navegador sigue como estaba.");
-            }
-          });
-
-          slot.querySelector('[data-role="file"]').addEventListener("change", function (e) {
-            var file = e.target.files && e.target.files[0];
-            if (!file) return;
-            file.text().then(function (text) {
-              return decode(text);
-            }).then(askRestore, function () {
-              status("Ese archivo no parece una copia válida de Aula Seguridad Social.");
-            });
-            e.target.value = "";
-          });
-        }
-
-        function ensure() {
-          var slot = document.getElementById("aula-backup-slot");
-          if (slot && !slot.firstChild) render(slot);
-        }
-        var queued = false;
-        new MutationObserver(function () {
-          if (queued) return;
-          queued = true;
-          requestAnimationFrame(function () { queued = false; ensure(); });
-        }).observe(document.documentElement, { childList: true, subtree: true });
-        ensure();
-      })();
-</script>
 <!-- aula-firebase-sync:inicio -->
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
@@ -3702,7 +3441,15 @@ function deviceId(){var m=meta();if(!m.device){m.device="disp-"+Math.random().to
 function collect(){var datos={},m=meta();for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(relevant(k))datos[k]=localStorage.getItem(k);}return{datos:datos,keyTimes:m.keyTimes||{},deleted:m.deleted||{}};}
 function hash(s){var h=0;for(var i=0;i<s.length;i++){h=((h<<5)-h+s.charCodeAt(i))|0;}return String(h);}
 function hora(ts){try{return new Date(ts).toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit"})}catch(e){return""}}
-function setStatus(t,ok){statusText=t;if(ok)lastOk=Date.now();var b=document.getElementById("aula-cuenta-btn");if(b){b.textContent=(user?"Cuenta · ":"Cuenta · ")+t;b.title=user?user.email:"Crear cuenta o entrar para sincronizar";}var s=document.getElementById("aula-cuenta-estado");if(s)s.textContent=t+(user?" · "+user.email:"");}
+function setStatus(t,ok){statusText=t;if(ok)lastOk=Date.now();var b=document.getElementById("aula-cuenta-btn");if(b){b.textContent=apodoLabel()+" · "+t;b.title=user?user.email:"Crear cuenta o entrar para sincronizar";}var s=document.getElementById("aula-cuenta-estado");if(s)s.textContent=t+(user?" · "+user.email:"");}
+
+var PERFIL_KEY=APP_ID==="aula-ss"?"aula-ss-perfil-v1":"aula-perfil-v1";
+var APODO_KEY=APP_ID==="aula-ss"?"aula-ss-apodo-v1":"aula-apodo-v1";
+function apodoGuardado(){try{var a=(localStorage.getItem(APODO_KEY)||"").trim();if(a)return a;var p=JSON.parse(localStorage.getItem(PERFIL_KEY)||"{}");if(p&&p.nombre&&p.nombre!=="Opositor/a")return String(p.nombre).trim();}catch(e){}return "";}
+function apodoActual(){var a=(user&&user.displayName?String(user.displayName).trim():"")||apodoGuardado();return a.slice(0,20);}
+function apodoLabel(){var a=apodoActual();if(!a)return "Cuenta";return a.length>12?a.slice(0,11)+"…":a;}
+function guardarApodoLocal(a){try{rawSet.call(localStorage,APODO_KEY,a);var p={};try{p=JSON.parse(localStorage.getItem(PERFIL_KEY)||"{}")||{}}catch(e){}if(a){p.nombre=a;if(!p.inicial||p.inicial==="O")p.inicial=a.charAt(0).toUpperCase();localStorage.setItem(PERFIL_KEY,JSON.stringify(p));}}catch(e){}}
+function syncApodo(){if(!user)return;var dn=user.displayName?String(user.displayName).trim():"";var local=apodoGuardado();if(dn&&dn!==local)guardarApodoLocal(dn);else if(!dn&&local&&user.updateProfile)user.updateProfile({displayName:local}).catch(function(){});}
 function parse(v){try{return JSON.parse(v)}catch(e){return undefined}}
 function isObj(v){return v&&typeof v==="object"&&!Array.isArray(v)}
 function identity(v){if(isObj(v)){var id=v.id||v.qid||v.preguntaId||v.temaId||v.fecha||v.at||v.ts;if(id!==undefined)return "id:"+String(id)+(v.tema!==undefined?":"+v.tema:"");}return "json:"+JSON.stringify(v);}
@@ -3818,7 +3565,7 @@ function el(html){var d=document.createElement("div");d.innerHTML=html;return d.
 function buildUI(){
   if(document.getElementById("aula-cuenta-btn"))return;
   var style=document.createElement("style");
-  style.textContent="#aula-cuenta-btn{position:fixed;top:calc(env(safe-area-inset-top,0px) + 64px);right:10px;z-index:9990;border:1px solid rgba(0,0,0,.18);background:rgba(255,255,255,.94);color:#17365d;border-radius:999px;padding:7px 12px;font:600 13px system-ui,sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.16);max-width:62vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}"
+  style.textContent="#aula-cuenta-btn{position:fixed;top:calc(env(safe-area-inset-top,0px) + 64px);right:10px;z-index:9990;border:1px solid rgba(0,0,0,.18);background:rgba(255,255,255,.94);color:#17365d;border-radius:999px;padding:7px 12px;font:600 13px system-ui,sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.16);max-width:54vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}"
   +"#aula-cuenta-btn.en-cabecera{position:static;margin-left:auto;box-shadow:none;flex:0 1 auto}"
   +"#aula-cuenta-fondo{position:fixed;inset:0;z-index:10000;background:rgba(10,20,40,.55);display:none;align-items:center;justify-content:center;padding:16px;box-sizing:border-box}"
   +"#aula-cuenta-caja{background:#fff;color:#17233b;border-radius:18px;max-width:420px;width:100%;padding:22px;box-sizing:border-box;font:16px system-ui,sans-serif;box-shadow:0 18px 50px rgba(0,0,0,.3)}"
@@ -3828,7 +3575,7 @@ function buildUI(){
   +"#aula-cuenta-caja button{border:0;border-radius:11px;padding:12px 14px;font-weight:700;font-size:15px;cursor:pointer}"
   +".aula-cuenta-principal{background:#1769d2;color:#fff;width:100%;margin-top:16px}.aula-cuenta-sec{background:#e8eef7;color:#17365d;width:100%;margin-top:9px}"
   +"#aula-cuenta-msg{min-height:22px;color:#9b2226;font-weight:600}#aula-cuenta-estado{font-weight:700;color:#1769d2}"
-  +"@media(max-width:640px){#aula-cuenta-btn{top:calc(env(safe-area-inset-top,0px) + 58px);font-size:12px;padding:6px 10px}}";
+  +"@media(max-width:640px){#aula-cuenta-btn{top:calc(env(safe-area-inset-top,0px) + 58px);font-size:12px;padding:6px 10px;max-width:48vw}}";
   document.head.appendChild(style);
   var btn=document.createElement("button");btn.id="aula-cuenta-btn";btn.type="button";btn.textContent="Cuenta · Sin sesión";
   btn.setAttribute("data-aula-firebase-sync","1");
@@ -3842,13 +3589,13 @@ function buildUI(){
     +'<button type="button" class="aula-cuenta-principal" id="aula-cuenta-entrar">Entrar</button>'
     +'<button type="button" class="aula-cuenta-sec" id="aula-cuenta-crear">Crear cuenta nueva</button>'
     +'<button type="button" class="aula-cuenta-sec" id="aula-cuenta-recuperar">Olvidé mi clave</button></div>'
-    +'<div id="aula-cuenta-sesion" style="display:none"><button type="button" class="aula-cuenta-principal" id="aula-cuenta-ahora">Sincronizar ahora</button>'
+    +'<div id="aula-cuenta-sesion" style="display:none"><label for="aula-cuenta-apodo">Nombre o apodo</label><input id="aula-cuenta-apodo" type="text" maxlength="20" autocomplete="nickname" placeholder="Ej.: Tafa"><button type="button" class="aula-cuenta-sec" id="aula-cuenta-guardar-apodo">Guardar apodo</button><button type="button" class="aula-cuenta-principal" id="aula-cuenta-ahora">Sincronizar ahora</button>'
     +'<button type="button" class="aula-cuenta-sec" id="aula-cuenta-salir">Salir de la cuenta</button></div>'
     +'<p id="aula-cuenta-msg"></p><button type="button" class="aula-cuenta-sec" id="aula-cuenta-cerrar">Cerrar</button></div></div>');
   document.body.appendChild(fondo);
   function msg(t){document.getElementById("aula-cuenta-msg").textContent=t||"";}
   function refresh(){document.getElementById("aula-cuenta-form").style.display=user?"none":"block";
-    document.getElementById("aula-cuenta-sesion").style.display=user?"block":"none";setStatus(statusText);}
+    document.getElementById("aula-cuenta-sesion").style.display=user?"block":"none";var ai=document.getElementById("aula-cuenta-apodo");if(ai&&document.activeElement!==ai)ai.value=apodoActual();setStatus(statusText);}
   btn.onclick=function(){fondo.style.display="flex";msg("");refresh();};
   fondo.addEventListener("click",function(e){if(e.target===fondo)fondo.style.display="none";});
   document.getElementById("aula-cuenta-cerrar").onclick=function(){fondo.style.display="none";};
@@ -3863,9 +3610,10 @@ function buildUI(){
   document.getElementById("aula-cuenta-entrar").onclick=function(){var c=cred();msg("Entrando…");
     auth.signInWithEmailAndPassword(c.email,c.clave).then(function(){msg("");fondo.style.display="none";}).catch(function(e){msg(error(e));});};
   document.getElementById("aula-cuenta-crear").onclick=function(){var c=cred();msg("Creando cuenta…");
-    auth.createUserWithEmailAndPassword(c.email,c.clave).then(function(){msg("");fondo.style.display="none";}).catch(function(e){msg(error(e));});};
+    auth.createUserWithEmailAndPassword(c.email,c.clave).then(function(r){var a=apodoGuardado();if(a&&r.user&&r.user.updateProfile)return r.user.updateProfile({displayName:a});}).then(function(){msg("");fondo.style.display="none";}).catch(function(e){msg(error(e));});};
   document.getElementById("aula-cuenta-recuperar").onclick=function(){var c=cred();if(!c.email){msg("Escribe primero tu correo.");return;}
     auth.sendPasswordResetEmail(c.email).then(function(){msg("Te hemos enviado un correo para cambiar la clave.");}).catch(function(e){msg(error(e));});};
+  document.getElementById("aula-cuenta-guardar-apodo").onclick=function(){var a=document.getElementById("aula-cuenta-apodo").value.trim().slice(0,20);guardarApodoLocal(a);msg("Guardando apodo…");var done=function(){msg(a?"Apodo guardado: "+a:"Apodo quitado.");setStatus(statusText);scheduleUpload(300);};if(user&&user.updateProfile)user.updateProfile({displayName:a||null}).then(done).catch(function(){msg("Apodo guardado aquí; se sincronizará al conectar.");setStatus(statusText);});else done();};
   document.getElementById("aula-cuenta-ahora").onclick=function(){msg("Sincronizando…");downloadAndMerge().then(function(){msg("");refresh();});};
   document.getElementById("aula-cuenta-salir").onclick=function(){msg("Guardando antes de salir…");
     upload().then(function(){return auth.signOut();}).then(function(){msg("");refresh();}).catch(function(){msg("No se pudo salir. Inténtalo de nuevo.");});};
@@ -3879,7 +3627,7 @@ function init(){
     auth=firebase.auth();db=firebase.firestore();
     auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(function(){});
     auth.onAuthStateChanged(function(u){
-      user=u;initialDone=false;
+      user=u;initialDone=false;syncApodo();
       if(window.__aulaCuentaRefresh)window.__aulaCuentaRefresh();
       if(!u){setStatus("Sin sesión");return;}
       setStatus("Sincronizando…");
