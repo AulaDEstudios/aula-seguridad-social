@@ -810,7 +810,7 @@ mark.hl{border-radius:4px;padding:0 1px;color:inherit}
 .reader-para{touch-action:pan-y;-webkit-tap-highlight-color:transparent}
 body.hl-pen-active .reader-para{user-select:none;-webkit-user-select:none}
 body.hl-pen-active{overscroll-behavior:none}
-@media (min-width:700px){
+@media (min-width:700px), (pointer:coarse) and (min-device-width:700px){
   .hl-toolbar{display:block;position:sticky;top:73px;z-index:20;margin:14px 0 4px;
     background:var(--surface);border:1px solid var(--line);border-radius:16px;
     box-shadow:0 10px 28px -18px rgba(10,32,42,.5);padding:8px 10px}
@@ -3122,7 +3122,7 @@ function hlTool(){
   return hlToolState;
 }
 function hlToolSave(){lsSet(HL_TOOL_KEY,hlTool())}
-function hlIsTablet(){return window.matchMedia&&window.matchMedia("(min-width:700px)").matches}
+function hlIsTablet(){var sw=(window.screen&&screen.width)||0,sh=(window.screen&&screen.height)||0;return window.innerWidth>=700||((navigator.maxTouchPoints||0)>0&&Math.min(sw,sh)>=700)}
 function hlToolbarHTML(){
   var tool=hlTool();
   var dots=HL_TOOL_ORDER.map(function(col){
@@ -3131,7 +3131,7 @@ function hlToolbarHTML(){
       '" aria-label="'+HL_TOOL_NAMES[col]+'" aria-pressed="'+(tool.mode==="color"&&tool.color===col)+'"></button>';
   }).join("");
   return '<div class="hl-toolbar" id="hlToolbar" role="toolbar" aria-label="Herramienta de subrayado">'+
-    '<div class="hl-tools">'+
+    '<div class="hl-tools"><span style="font-weight:800;color:var(--teal-dark);white-space:nowrap">Subrayar</span>'+
     '<button type="button" class="hl-pencil'+(tool.pencil?" on":"")+'" id="hlPencil" aria-label="Modo lápiz: el lápiz subraya y el dedo desplaza" aria-pressed="'+tool.pencil+'">'+
     '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg></button>'+
     '<span class="hl-sep" aria-hidden="true"></span>'+
@@ -3150,6 +3150,7 @@ function hlToolbarHTML(){
 }
 function hlPlaceToolbar(){
   var bar=$("#hlToolbar"),top=document.querySelector(".topbar");
+  document.body.classList.toggle("hl-large-touch",hlIsTablet());
   if(bar&&top)bar.style.top=(top.offsetHeight+8)+"px";
 }
 function hlBindToolbar(){
@@ -3329,7 +3330,7 @@ function renderReader(){
   var prev=c.temas[idx-1],next=c.temas[idx+1];
   var hl=highlightsFor(c,t);
   $("#temaReader").innerHTML=
-    '<button type="button" class="btn ghost" id="readerBack" style="padding:9px 14px">← Temario de '+esc(c.short)+"</button>"+
+    '<button type="button" class="btn ghost" id="readerBack" style="padding:9px 14px">← Temario de '+esc(c.short)+"</button>"+hlToolbarHTML()+
     '<div class="reader-head"><p class="eyebrow" style="margin:0">'+esc(t.label)+" · "+esc(t.bloque||"")+"</p>"+
     '<h1 style="font-size:1.5rem;margin-top:5px">'+esc(t.title)+"</h1>"+
     '<div class="reader-meta"><span class="chip">'+secs.length+" epígrafes</span>"+
@@ -3341,7 +3342,6 @@ function renderReader(){
     '<button type="button" class="btn ghost" id="fontUp" aria-label="Letra más grande">A+</button>'+
     '<button type="button" class="btn ghost" id="readerPlantillas">Plantillas</button>'+
     '<button type="button" class="btn" id="readerTest">Test del '+c.unidad+"</button></div></div>"+
-    hlToolbarHTML()+
     '<nav class="card reader-index" aria-label="Índice del tema"><h2>Índice</h2><ol>'+
     secs.map(function(s,i){
       return '<li><button type="button" data-sec="'+i+'"><span class="n">'+(i+1)+"</span><span>"+
@@ -3732,7 +3732,7 @@ return{montar:montar,conteo:function(){return{banco:BANCO.length,supuestos:SUPUE
    un test/simulacro no se recarga: sale un botón discreto «Actualizar».
    En cada publicación hay que subir el marcador AULA_VERSION de abajo y
    el version.json junto a index.html con el mismo valor (fecha AAAAMMDDHHMM). */
-window.AULA_VERSION="202612261200";
+window.AULA_VERSION="202612261225";
 (function(){
   var comprobando=false;
   function enExamen(){
