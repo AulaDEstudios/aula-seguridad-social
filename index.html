@@ -3432,7 +3432,11 @@ var META_KEY="aula-sync-meta-v1";
 var BACKUP_KEY="aula-sync-copia-previa-"+APP_ID;
 var rawSet=Storage.prototype.setItem, rawRemove=Storage.prototype.removeItem;
 var user=null, auth=null, db=null, syncing=false, queued=false, initialDone=false, dirty=false, lastPull=0, statusText="Sin sesión", lastOk=0;
-function relevant(k){return !!k && KEY_RE.test(k) && k.indexOf("aula-sync-")!==0 && k!=="aula-ayuda-tickets" && !/quiz-v1$/.test(k);}
+var resetting=false;
+function ownKey(k){return !!k && KEY_RE.test(k) && (APP_ID!=="aula" || !/^aula-ss-/.test(k));}
+function relevant(k){return ownKey(k) && k.indexOf("aula-sync-")!==0 && k!=="aula-ayuda-tickets" && !/quiz-v1$/.test(k) && !/-en-curso-v1$/.test(k);}
+function borradoLocal(){var m=meta();return (m.borrados&&m.borrados[APP_ID])||0;}
+function marcarBorrado(epoch){var m=meta();m.borrados=m.borrados||{};m.borrados[APP_ID]=epoch;saveMeta(m);}
 function meta(){try{return JSON.parse(localStorage.getItem(META_KEY)||"{}")}catch(e){return{}}}
 function saveMeta(m){try{rawSet.call(localStorage,META_KEY,JSON.stringify(m))}catch(e){}}
 function deviceId(){var m=meta();if(!m.device){m.device="disp-"+Math.random().toString(36).slice(2,10);saveMeta(m);}return m.device;}
@@ -3490,23 +3494,23 @@ function mergeKey(lv,cv,lt,ct,lastSync){
 function applyDatos(datos){
   var antes=collect().datos,changed=false;
   Object.keys(antes).forEach(function(k){if(!(k in datos)){rawRemove.call(localStorage,k);changed=true;}});
-  Object.keys(datos).forEach(function(k){if(antes[k]!==datos[k]){rawSet.call(localStorage,k,datos[k]);changed=true;}});
+  Object.keys(datos).forEach(function(k){if(relevant(k)&&antes[k]!==datos[k]){rawSet.call(localStorage,k,datos[k]);changed=true;}});
   return changed;
 }
 function backupLocal(datos){try{rawSet.call(localStorage,BACKUP_KEY,JSON.stringify({guardadaEn:new Date().toISOString(),app:APP_ID,datos:datos}))}catch(e){}}
 function appRef(){return db.collection("usuarios").doc(user.uid).collection("apps").doc(APP_ID);}
-function upload(){
+function uploadNow(){
   if(!user||!db)return Promise.resolve(false);
   if(syncing){queued=true;return Promise.resolve(false);}
   syncing=true;setStatus("Sincronizando…");
   var c=collect(),now=Date.now();
-  var payload={version:1,app:APP_ID,actualizadoEn:now,dispositivo:deviceId(),datos:c.datos,keyTimes:c.keyTimes,deleted:c.deleted};
+  var payload={version:1,app:APP_ID,actualizadoEn:now,borradoEn:borradoLocal(),dispositivo:deviceId(),datos:c.datos,keyTimes:c.keyTimes,deleted:c.deleted};
   var texto=JSON.stringify(payload),gen=String(now),trozos=[];
   for(var i=0;i<texto.length;i+=300000)trozos.push(texto.slice(i,i+300000));
   if(!trozos.length)trozos=[""];
   var ref=appRef(),batch=db.batch();
   trozos.forEach(function(t,i){batch.set(ref.collection("trozos").doc(gen+"-"+i),{generacion:gen,orden:i,datos:t});});
-  batch.set(ref,{app:APP_ID,actualizadoEn:firebase.firestore.FieldValue.serverTimestamp(),updatedAtMs:now,dispositivo:deviceId(),generacion:gen,trozos:trozos.length,bytes:texto.length});
+  batch.set(ref,{app:APP_ID,actualizadoEn:firebase.firestore.FieldValue.serverTimestamp(),updatedAtMs:now,borradoEn:borradoLocal(),dispositivo:deviceId(),generacion:gen,trozos:trozos.length,bytes:texto.length});
   return batch.commit().then(function(){
     var m=meta();m.uid=user.uid;m.lastSyncAt=now;m.lastHash=hash(texto);saveMeta(m);dirty=false;setStatus("Sincronizado "+hora(now),true);
     ref.collection("trozos").get().then(function(snap){var b=db.batch(),n=0;snap.forEach(function(d){if(d.data().generacion!==gen){b.delete(d.ref);n++;}});if(n)b.commit().catch(function(){});}).catch(function(){});
@@ -3515,8 +3519,34 @@ function upload(){
     syncing=false;if(queued){queued=false;scheduleUpload(300);}return r;
   });
 }
+function upload(force){
+  if(!user||!db)return Promise.resolve(false);
+  if(force||syncing)return uploadNow();
+  syncing=true;
+  return appRef().get().then(function(snap){
+    var ce=snap.exists?(snap.data().borradoEn||0):0;syncing=false;
+    if(ce>borradoLocal())return downloadAndMerge();
+    return uploadNow();
+  }).catch(function(){syncing=false;return uploadNow();});
+}
+var PRESERVAR={};PRESERVAR["aula-lectura-font"]=1;PRESERVAR["aula-ss-lectura-font"]=1;PRESERVAR["aula-oposicion-seleccionada"]=1;PRESERVAR["opositatest-font"]=1;PRESERVAR["opositatest-voice-uri"]=1;PRESERVAR["opositatest-pencil-mode"]=1;PRESERVAR["opositatest-rate"]=1;
+function perfilPreservado(){var p=perfilLocal(),out={};["nombre","inicial","inicialManual","color","colorName","colorManual","notif"].forEach(function(k){if(p[k]!==undefined)out[k]=p[k];});var a=apodoActual();if(a){out.nombre=a;if(!out.inicialManual)out.inicial=a.charAt(0).toUpperCase();}return out;}
+function datosPreservados(){var c=collect().datos,out={};Object.keys(c).forEach(function(k){if(PRESERVAR[k])out[k]=c[k];});var a=apodoActual();if(a)out[APODO_KEY]=a;var pp=perfilPreservado();if(Object.keys(pp).length)out[PERFIL_KEY]=JSON.stringify(pp);return out;}
+function borrarProgreso(){
+  if(resetting)return Promise.resolve(false);
+  resetting=true;clearTimeout(uploadTimer);dirty=false;
+  var epoch=Date.now(),preservados=datosPreservados(),m=meta(),deleted=m.deleted||{};
+  var keys=[];for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(ownKey(k)&&k.indexOf("aula-sync-")!==0&&k!=="aula-ayuda-tickets")keys.push(k);}
+  keys.forEach(function(k){if(!(k in preservados)){deleted[k]=epoch;rawRemove.call(localStorage,k);}});
+  Object.keys(preservados).forEach(function(k){rawSet.call(localStorage,k,preservados[k]);});
+  try{rawRemove.call(localStorage,BACKUP_KEY);}catch(e){}
+  var m2=meta();m2.borrados=m2.borrados||{};m2.borrados[APP_ID]=epoch;m2.deleted=deleted;m2.keyTimes={};Object.keys(preservados).forEach(function(k){m2.keyTimes[k]=epoch;});m2.lastSyncAt=epoch;if(user)m2.uid=user.uid;saveMeta(m2);
+  var fin=function(ok){resetting=false;dirty=false;return ok;};
+  if(user&&db)return upload(true).then(fin).catch(function(){return fin(false);});
+  return Promise.resolve(fin(true));
+}
 var uploadTimer=null;
-function scheduleUpload(ms){if(!user||!initialDone)return;clearTimeout(uploadTimer);uploadTimer=setTimeout(upload,ms||2500);}
+function scheduleUpload(ms){if(!user||!initialDone||resetting)return;clearTimeout(uploadTimer);uploadTimer=setTimeout(upload,ms||2500);}
 function downloadAndMerge(){
   if(!user||!db||syncing)return Promise.resolve(false);
   syncing=true;setStatus("Sincronizando…");lastPull=Date.now();
@@ -3533,6 +3563,18 @@ function downloadAndMerge(){
       if(cloud.app!==APP_ID)throw new Error("app distinta");
       var local=collect(),m=meta(),lastSync=m.lastSyncAt||0;
       var otraCuenta=m.uid&&m.uid!==user.uid;
+      var cloudEpoch=cloud.borradoEn||man.borradoEn||0,localEpoch=borradoLocal();
+      if(!otraCuenta&&localEpoch>cloudEpoch&&localEpoch>(cloud.actualizadoEn||man.updatedAtMs||0)){
+        syncing=false;return upload(true).then(function(){setStatus("Sincronizado "+hora(Date.now()),true);return true;});}
+      if(!otraCuenta&&cloudEpoch>localEpoch){
+        backupLocal(local.datos);
+        var soloNube={};Object.keys(cloud.datos||{}).forEach(function(k){if(relevant(k))soloNube[k]=cloud.datos[k];});
+        var cambio=applyDatos(soloNube);
+        var mb=meta();mb.uid=user.uid;mb.keyTimes=cloud.keyTimes||{};mb.deleted=cloud.deleted||{};mb.lastSyncAt=cloud.actualizadoEn||man.updatedAtMs||Date.now();mb.borrados=mb.borrados||{};mb.borrados[APP_ID]=cloudEpoch;saveMeta(mb);
+        syncing=false;setStatus("Sincronizado "+hora(Date.now()),true);
+        if(cambio){try{sessionStorage.setItem("aula-sync-recarga-"+user.uid+"-"+cloudEpoch,"1");}catch(e){}location.reload();}
+        return true;}
+      if(cloudEpoch>localEpoch)marcarBorrado(cloudEpoch);
       var merged={},keyTimes={},deleted={};
       if(otraCuenta){
         backupLocal(local.datos);merged=cloud.datos||{};keyTimes=cloud.keyTimes||{};deleted=cloud.deleted||{};
@@ -3566,10 +3608,10 @@ function downloadAndMerge(){
 }
 /* Detectar cambios locales sin tocar el funcionamiento de la app */
 Storage.prototype.setItem=function(k,v){var r=rawSet.apply(this,arguments);
-  if(this===localStorage&&relevant(k)){var m=meta();m.keyTimes=m.keyTimes||{};m.keyTimes[k]=Date.now();if(m.deleted)delete m.deleted[k];saveMeta(m);dirty=true;scheduleUpload();}
+  if(this===localStorage&&relevant(k)&&!resetting){var m=meta();m.keyTimes=m.keyTimes||{};m.keyTimes[k]=Date.now();if(m.deleted)delete m.deleted[k];saveMeta(m);dirty=true;scheduleUpload();}
   return r;};
 Storage.prototype.removeItem=function(k){var r=rawRemove.apply(this,arguments);
-  if(this===localStorage&&relevant(k)){var m=meta();m.deleted=m.deleted||{};m.deleted[k]=Date.now();saveMeta(m);dirty=true;scheduleUpload();}
+  if(this===localStorage&&relevant(k)&&!resetting){var m=meta();m.deleted=m.deleted||{};m.deleted[k]=Date.now();saveMeta(m);dirty=true;scheduleUpload();}
   return r;};
 document.addEventListener("visibilitychange",function(){
   if(document.visibilityState==="hidden"){if(dirty)upload();}
@@ -3596,6 +3638,7 @@ function buildUI(){
   +"#aula-cuenta-caja button{border:0;border-radius:11px;padding:12px 14px;font-weight:700;font-size:15px;cursor:pointer}"
   +".aula-cuenta-principal{background:#1769d2;color:#fff;width:100%;margin-top:16px}.aula-cuenta-sec{background:#e8eef7;color:#17365d;width:100%;margin-top:9px}"
   +"#aula-cuenta-msg{min-height:22px;color:#9b2226;font-weight:600}#aula-cuenta-estado{font-weight:700;color:#1769d2}"
+  +".aula-borrar-zona{border-top:1px solid #e3d7d7;margin-top:18px;padding-top:6px}.aula-borrar-abrir{background:#fff;color:#b3261e;border:1px solid #e0b4b0!important;width:100%;margin-top:10px}.aula-borrar-confirmar{background:#b3261e;color:#fff;width:100%;margin-top:10px}.aula-borrar-confirmar:disabled{opacity:.45;cursor:not-allowed}"
   +"@media(max-width:640px){#aula-cuenta-btn{font-size:12.5px;max-width:44vw}.aula-header-inner{padding-right:142px!important}.topbar .brand-sub{display:none}}";
   document.head.appendChild(style);
   var btn=document.createElement("button");btn.id="aula-cuenta-btn";btn.type="button";btn.innerHTML='<span class="aula-cuenta-avatar" aria-hidden="true">\ud83d\udc64</span><span class="aula-cuenta-texto">Cuenta \u00b7 Entrar</span>';
@@ -3612,10 +3655,17 @@ function buildUI(){
     +'<button type="button" class="aula-cuenta-sec" id="aula-cuenta-recuperar">Olvidé mi clave</button></div>'
     +'<div id="aula-cuenta-sesion" style="display:none"><label for="aula-cuenta-apodo">Nombre o apodo</label><input id="aula-cuenta-apodo" type="text" maxlength="20" autocomplete="nickname" placeholder="Ej.: Tafa"><button type="button" class="aula-cuenta-sec" id="aula-cuenta-guardar-apodo">Guardar apodo</button><button type="button" class="aula-cuenta-principal" id="aula-cuenta-ahora">Sincronizar ahora</button>'
     +'<button type="button" class="aula-cuenta-sec" id="aula-cuenta-salir">Salir de la cuenta</button></div>'
+    +'<div class="aula-borrar-zona"><button type="button" class="aula-borrar-abrir" id="aula-borrar-abrir">Borrar mi progreso</button>'
+    +'<div id="aula-borrar-panel" style="display:none"><p><b>\u00bfBorrar tu progreso?</b> Se borran test, simulacros, subrayados, meta y sesiones, hist\u00f3ricos, d\u00f3nde fallas, repaso y estad\u00edsticas. Tu cuenta, tu apodo y tu imagen de perfil se quedan. <b>No se puede deshacer.</b></p>'
+    +'<p id="aula-borrar-aviso"></p>'
+    +'<label for="aula-borrar-input">Escribe BORRAR para confirmar</label><input id="aula-borrar-input" type="text" autocomplete="off" autocapitalize="characters" placeholder="BORRAR">'
+    +'<button type="button" class="aula-borrar-confirmar" id="aula-borrar-confirmar" disabled>Borrar definitivamente</button>'
+    +'<button type="button" class="aula-cuenta-sec" id="aula-borrar-cancelar">Cancelar</button></div></div>'
     +'<p id="aula-cuenta-msg"></p><button type="button" class="aula-cuenta-sec" id="aula-cuenta-cerrar">Cerrar</button></div></div>');
   document.body.appendChild(fondo);
   function msg(t){document.getElementById("aula-cuenta-msg").textContent=t||"";}
-  function refresh(){document.getElementById("aula-cuenta-form").style.display=user?"none":"block";
+  function avisoBorrar(){var av=document.getElementById("aula-borrar-aviso");if(!av)return;var conjunto=APP_ID==="aula"?"Aula de estudio y Aula de estudios 2.0 comparten el mismo progreso: se borrar\u00e1 en las dos.":"Solo se borra el progreso de Aula Seguridad Social.";av.textContent=conjunto+(user?" Tambi\u00e9n se borra de la nube, para que no vuelva al sincronizar ni en la tablet.":" Sin sesi\u00f3n solo se borra en este aparato: si luego entras con tu cuenta, puede bajar el progreso guardado en la nube.");}
+  function refresh(){avisoBorrar();document.getElementById("aula-cuenta-form").style.display=user?"none":"block";
     document.getElementById("aula-cuenta-sesion").style.display=user?"block":"none";var ai=document.getElementById("aula-cuenta-apodo");if(ai&&document.activeElement!==ai)ai.value=apodoActual();setStatus(statusText);}
   function abrirCuenta(){fondo.style.display="flex";msg("");refresh();}
   btn.onclick=abrirCuenta;
@@ -3644,6 +3694,23 @@ function buildUI(){
   document.getElementById("aula-cuenta-ahora").onclick=function(){msg("Sincronizando…");downloadAndMerge().then(function(){msg("");refresh();});};
   document.getElementById("aula-cuenta-salir").onclick=function(){msg("Guardando antes de salir…");
     upload().then(function(){return auth.signOut();}).then(function(){msg("");refresh();}).catch(function(){msg("No se pudo salir. Inténtalo de nuevo.");});};
+  function abrirBorrar(){abrirCuenta();var panel=document.getElementById("aula-borrar-panel");panel.style.display="block";avisoBorrar();var inp=document.getElementById("aula-borrar-input");inp.value="";document.getElementById("aula-borrar-confirmar").disabled=true;setTimeout(function(){inp.focus();},50);}
+  window.__aulaAbrirBorrar=abrirBorrar;
+  document.getElementById("aula-borrar-abrir").onclick=abrirBorrar;
+  document.getElementById("aula-borrar-cancelar").onclick=function(){document.getElementById("aula-borrar-panel").style.display="none";msg("");};
+  document.getElementById("aula-borrar-input").addEventListener("input",function(){document.getElementById("aula-borrar-confirmar").disabled=this.value.trim()!=="BORRAR";});
+  document.getElementById("aula-borrar-confirmar").onclick=function(){var b=this;b.disabled=true;b.textContent="Borrando\u2026";msg("");
+    borrarProgreso().then(function(ok){
+      if(ok||!user){location.reload();return;}
+      b.textContent="Borrar definitivamente";msg("Progreso borrado en este aparato. Sin conexi\u00f3n no se pudo borrar de la nube todav\u00eda: se aplicar\u00e1 al conectar con tu cuenta. Cierra y vuelve a abrir la web.");refresh();});};
+  var delBtn=document.querySelector(".perfil-delete");
+  if(delBtn&&!document.getElementById("aula-perfil-borrar")){
+    var grupo=document.createElement("div");grupo.className="perfil-group";grupo.id="aula-perfil-borrar";
+    grupo.innerHTML='<div class="perfil-item"><button type="button" class="perfil-row danger" id="aula-perfil-borrar-btn"><span class="perfil-ic" style="background:var(--red-soft,#fdecea);color:var(--red,#b3261e)" aria-hidden="true"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6"/></svg></span><span class="perfil-main"><b>Borrar mi progreso</b><span>Test, subrayados, meta e hist\u00f3ricos a cero</span></span><svg class="chev" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg></button></div>';
+    var ver=document.querySelector(".perfil-version");
+    if(ver&&ver.parentNode)ver.parentNode.insertBefore(grupo,ver);else delBtn.parentNode.insertBefore(grupo,delBtn);
+    document.getElementById("aula-perfil-borrar-btn").onclick=abrirBorrar;
+  }
   window.__aulaCuentaRefresh=refresh;var a0=apodoActual();if(a0)guardarApodoLocal(a0);setStatus(statusText);
 }
 function init(){
