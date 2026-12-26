@@ -1052,7 +1052,7 @@ body.hl-pen-active{overscroll-behavior:none}
         <button type="button" class="btn ghost" id="prevQ">Anterior</button>
         <button type="button" class="btn" id="nextQ">Siguiente</button>
       </div>
-      <button type="button" class="btn ghost" id="deliverExam" hidden style="width:100%;margin-top:10px">Entregar examen</button>
+      <button type="button" class="btn ghost" id="deliverExam" style="width:100%;margin-top:10px">Terminar test</button>
     </div>
 
     <div class="deliver-overlay" id="deliverOverlay" hidden>
@@ -1064,7 +1064,7 @@ body.hl-pen-active{overscroll-behavior:none}
         <div class="deliver-actions">
           <button type="button" class="btn amber" id="goFirstBlank">Ir a la primera en blanco</button>
           <button type="button" class="btn ghost" id="keepReviewing">Seguir revisando</button>
-          <button type="button" class="btn" id="confirmDeliver">Entregar igualmente</button>
+          <button type="button" class="btn" id="confirmDeliver">Terminar igualmente</button>
         </div>
       </div>
     </div>
@@ -2280,7 +2280,7 @@ function renderQ(){
   $("#prevQ").disabled=q.idx===0;
   $("#nextQ").textContent=q.idx===total-1
     ?(q.mode==="instant"?"Terminar":"Revisar y entregar"):"Siguiente";
-  $("#deliverExam").hidden=q.mode==="instant";
+  $("#nextQ").disabled=false;var de=$("#deliverExam");de.hidden=false;de.disabled=false;de.textContent=q.mode==="instant"?"Terminar test":"Entregar examen";
   renderMap();
   updateTimer();
 }
@@ -2351,7 +2351,7 @@ function reservaAntes(cfg,idx){
   return cfg.items.slice(0,idx).filter(function(x){return x.reserva}).length;
 }
 function openDeliver(){
-  var q=state.quiz,total=q.cfg.items.length;
+  var q=state.quiz;if(!q)return;var total=q.cfg.items.length;
   var answered=q.answers.filter(function(a){return a!==null}).length;
   var blank=total-answered,flagged=q.flags.filter(Boolean).length;
   $("#deliverSummary").textContent=blank===0
@@ -2394,8 +2394,8 @@ function finishQuiz(auto){
     if(course.slug==="age"&&cfg.simId==="completo")
       ageRes=ageEval(partsRes[0].ok,partsRes[0].bad,partsRes[1].ok,partsRes[1].bad);
   }
-  recordQuiz(course,cfg,q.answers,seconds,partsRes,ageRes);
-  renderResult(cfg,q,partsRes,ageRes,auto);
+  try{recordQuiz(course,cfg,q.answers,seconds,partsRes,ageRes)}catch(e){}
+  try{renderResult(cfg,q,partsRes,ageRes,auto)}catch(e){}
   $("#testRun").hidden=true;$("#testResult").hidden=false;
   window.scrollTo({top:0});
 }
@@ -3732,7 +3732,7 @@ return{montar:montar,conteo:function(){return{banco:BANCO.length,supuestos:SUPUE
    un test/simulacro no se recarga: sale un botón discreto «Actualizar».
    En cada publicación hay que subir el marcador AULA_VERSION de abajo y
    el version.json junto a index.html con el mismo valor (fecha AAAAMMDDHHMM). */
-window.AULA_VERSION="202612261225";
+window.AULA_VERSION="202612261445";
 (function(){
   var comprobando=false;
   function enExamen(){
