@@ -3478,6 +3478,59 @@ function montar(){
 return{montar:montar,conteo:function(){return{banco:BANCO.length,supuestos:SUPUESTOS.length}}};
 })();
 </script>
+<script data-aula-autoupdate="1">
+/* Actualización automática: al abrir y al volver a la pestaña se consulta
+   version.json sin caché. Si hay versión nueva se recarga una sola vez
+   (guardia en sessionStorage), conservando progreso y sesión. En mitad de
+   un test/simulacro no se recarga: sale un botón discreto «Actualizar».
+   En cada publicación hay que subir el marcador AULA_VERSION de abajo y
+   el version.json junto a index.html con el mismo valor (fecha AAAAMMDDHHMM). */
+window.AULA_VERSION="202612261009";
+(function(){
+  var comprobando=false;
+  function enExamen(){
+    try{
+      var run=document.querySelector("#testRun");
+      return !!(window.state&&state.quiz&&run&&!run.hidden);
+    }catch(e){return false}
+  }
+  function botonActualizar(version){
+    if(document.querySelector("#aula-update-btn"))return;
+    var b=document.createElement("button");
+    b.id="aula-update-btn";b.type="button";b.textContent="Actualizar";
+    b.setAttribute("aria-label","Hay una versión nueva. Actualizar");
+    b.style.cssText="position:fixed;right:14px;bottom:84px;z-index:9999;border:0;border-radius:999px;padding:10px 16px;font:700 14px system-ui,sans-serif;background:#b8860b;color:#fff;box-shadow:0 4px 16px rgba(0,0,0,.25);cursor:pointer";
+    b.addEventListener("click",function(){recargar(version)});
+    document.body.appendChild(b);
+  }
+  function recargar(version){
+    try{sessionStorage.setItem("aula-autoupdate-to",version)}catch(e){}
+    var url=location.pathname+"?v="+encodeURIComponent(version)+(location.hash||"");
+    location.replace(url);
+  }
+  function comprobar(){
+    if(comprobando||!window.fetch)return;comprobando=true;
+    fetch("version.json?t="+Date.now(),{cache:"no-store"})
+      .then(function(r){return r.ok?r.json():null})
+      .then(function(d){
+        comprobando=false;
+        if(!d||!d.version)return;
+        var nueva=String(d.version);
+        if(nueva<=String(window.AULA_VERSION))return;
+        var ya="";
+        try{ya=sessionStorage.getItem("aula-autoupdate-to")||""}catch(e){}
+        if(enExamen()||ya===nueva){botonActualizar(nueva);return}
+        recargar(nueva);
+      })
+      .catch(function(){comprobando=false});
+  }
+  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",comprobar);
+  else comprobar();
+  document.addEventListener("visibilitychange",function(){
+    if(document.visibilityState==="visible")comprobar()});
+  window.addEventListener("focus",comprobar);
+})();
+</script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
