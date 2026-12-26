@@ -1228,18 +1228,30 @@ mark.hl{border-radius:4px;padding:0 1px;color:inherit}
         <button type="button" class="btn" id="perfilBannerBtn">Entrar de nuevo</button>
       </div>
 
+
+      <div class="perfil-group">
+        <div class="perfil-item">
+          <button type="button" class="perfil-row" data-aula-cuenta-open aria-label="Abrir Mi cuenta y sincronización">
+            <span class="perfil-ic" style="background:var(--blue-soft);color:var(--blue)" aria-hidden="true">
+              <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></span>
+            <span class="perfil-main"><b>Mi cuenta</b><span id="aula-perfil-cuenta-sub">Entra para sincronizar móvil y tablet</span></span>
+            <span class="curso-pill actual" id="aula-perfil-cuenta-pill">Sin sesión</span>
+            <svg class="chev" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
+          </button>
+        </div>
+      </div>
       <div class="perfil-group">
         <div class="perfil-item">
           <button type="button" class="perfil-row" data-panel="panelNombre" aria-expanded="false">
             <span class="perfil-ic" style="background:var(--blue-soft);color:var(--blue)" aria-hidden="true">
               <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg></span>
-            <span class="perfil-main"><b>Nombre</b><span id="perfilNombreSub">Opositor/a</span></span>
+            <span class="perfil-main"><b>Nombre o apodo</b><span id="perfilNombreSub">Pon tu nombre o apodo</span></span>
             <svg class="chev" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
           </button>
           <div class="perfil-panel" id="panelNombre" hidden>
             <form class="perfil-form" id="nombreForm">
               <label class="small" for="nombreInput" style="flex-basis:100%;font-weight:700">Cómo quieres que te llamemos</label>
-              <input type="text" id="nombreInput" value="Opositor/a" maxlength="30" autocomplete="nickname" aria-label="Cómo quieres que te llamemos">
+              <input type="text" id="nombreInput" value="" maxlength="20" placeholder="Ej.: Tafa" autocomplete="nickname" aria-label="Cómo quieres que te llamemos">
               <button type="submit" class="btn">Guardar</button>
             </form>
             <p class="small muted" style="margin-top:10px" id="nombreMsg" role="status"></p>
@@ -1293,26 +1305,11 @@ mark.hl{border-radius:4px;padding:0 1px;color:inherit}
               <span class="nmain"><b>Respuestas a tus tickets</b><span>Cuando te respondamos desde Ayuda</span></span>
               <label class="switch"><input type="checkbox" class="notif-toggle" aria-label="Respuestas a tus tickets"><span class="track"></span></label>
             </div>
-            <p class="small muted" style="margin-top:12px">Tu elección se guarda en este aparato. Los avisos llegarán con el registro para sincronizar.</p>
+            <p class="small muted" style="margin-top:12px">Tu elección se guarda y se sincroniza con tu cuenta.</p>
           </div>
         </div>
       </div>
 
-      <div class="perfil-group">
-        <div class="perfil-item">
-          <button type="button" class="perfil-row" data-panel="panelSync" aria-expanded="false">
-            <span class="perfil-ic" style="background:var(--blue-soft);color:var(--blue)" aria-hidden="true">
-              <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></span>
-            <span class="perfil-main"><b>Sincronizar progreso</b><span>Móvil y tablet</span></span>
-            <span class="curso-pill actual">Con código</span>
-            <svg class="chev" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
-          </button>
-          <div class="perfil-panel" id="panelSync" hidden>
-            <p>Tu progreso de Seguridad Social se guarda en este aparato, en su registro propio. Para llevarlo al móvil o a la tablet, genera un código de copia en Ayuda y pégalo allí en el otro aparato: se recupera todo, test, simulacros, subrayados, meta y sesiones.</p>
-            <p><button type="button" class="btn" data-goto="ayuda">Guardar o recuperar mi progreso</button></p>
-          </div>
-        </div>
-      </div>
 
       <div class="perfil-group">
         <div class="perfil-item">
@@ -1332,7 +1329,7 @@ mark.hl{border-radius:4px;padding:0 1px;color:inherit}
           </button>
           <div class="perfil-panel" id="panelPrivacidad" hidden>
             <p>Aula Seguridad Social es gratuita: no hay pagos ni suscripciones. Con tu cuenta, tu progreso se sincroniza entre tus aparatos.</p>
-            <p>Cuando llegue el registro para sincronizar tu progreso entre aparatos, te pediremos permiso antes de guardar nada fuera de tu dispositivo. Sin cookies publicitarias ni venta de datos.</p>
+            <p>Solo tú puedes ver tu progreso: cada cuenta guarda lo suyo por separado. Sin cookies publicitarias ni venta de datos.</p>
             <p>Para cualquier duda sobre tus datos, escríbenos desde <button type="button" class="linkbtn" data-goto="ayuda" style="padding:0">Ayuda</button> o a <a href="mailto:auladestudios@gmail.com" style="color:var(--teal-dark);font-weight:700">auladestudios@gmail.com</a>.</p>
           </div>
         </div>
@@ -3390,20 +3387,21 @@ function init(){
     var v=$("#nombreInput").value.trim();
     if(!v)return;
     perfil.nombre=v;
-    if(perfil.inicial==="O"||!perfil.inicial)perfil.inicial=v.charAt(0).toUpperCase();
-    savePerfil();$("#nombreMsg").textContent="Guardado en este aparato.";
+    if(!perfil.inicialManual)perfil.inicial=v.charAt(0).toUpperCase();
+    savePerfil();if(window.__aulaSetApodo)window.__aulaSetApodo(v);
+    $("#nombreMsg").textContent="Guardado y sincronizado con tu cuenta.";
   });
   $("#inicialInput").addEventListener("input",function(){
     var v=this.value.trim().toUpperCase();
-    if(v){perfil.inicial=v.charAt(0);savePerfil()}});
+    if(v){perfil.inicial=v.charAt(0);perfil.inicialManual=true;savePerfil()}});
   $$(".swatch").forEach(function(b){
     b.addEventListener("click",function(){
-      perfil.color=b.dataset.color;perfil.colorName=b.dataset.colorName;savePerfil()})});
+      perfil.color=b.dataset.color;perfil.colorName=b.dataset.colorName;perfil.colorManual=true;savePerfil()})});
   $$(".notif-toggle").forEach(function(t,i){
     t.addEventListener("change",function(){perfil.notif[i]=t.checked;savePerfil()})});
   $("#confirmSalir").addEventListener("click",function(){
-    $("#perfilBannerText").textContent="Has cerrado sesión en este aparato. Tu progreso sigue guardado aquí; vuelve a entrar cuando quieras.";
-    $("#perfilBanner").hidden=false;goto("curso");
+    var done=function(){$("#perfilBannerText").textContent="Has cerrado sesión. Tu progreso sigue guardado en este aparato y en tu cuenta; vuelve a entrar cuando quieras.";$("#perfilBanner").hidden=false;goto("curso");};
+    if(window.__aulaSalir)window.__aulaSalir().then(done).catch(done);else done();
   });
   $("#perfilBannerBtn").addEventListener("click",function(){
     $("#perfilBanner").hidden=true;goto("perfil")});
@@ -3441,14 +3439,33 @@ function deviceId(){var m=meta();if(!m.device){m.device="disp-"+Math.random().to
 function collect(){var datos={},m=meta();for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(relevant(k))datos[k]=localStorage.getItem(k);}return{datos:datos,keyTimes:m.keyTimes||{},deleted:m.deleted||{}};}
 function hash(s){var h=0;for(var i=0;i<s.length;i++){h=((h<<5)-h+s.charCodeAt(i))|0;}return String(h);}
 function hora(ts){try{return new Date(ts).toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit"})}catch(e){return""}}
-function setStatus(t,ok){statusText=t;if(ok)lastOk=Date.now();var b=document.getElementById("aula-cuenta-btn");if(b){b.textContent=apodoLabel()+" · "+t;b.title=user?user.email:"Crear cuenta o entrar para sincronizar";}var s=document.getElementById("aula-cuenta-estado");if(s)s.textContent=t+(user?" · "+user.email:"");}
+function estadoCorto(t){var m=/^Sincronizado\s+(.+)$/.exec(t);if(m)return"\u2713 "+m[1];if(t.indexOf("Sincronizando")===0)return"Sincronizando\u2026";if(t==="Sin sesi\u00f3n")return"Entrar";if(t.indexOf("Sin conexi\u00f3n")===0)return"Sin conexi\u00f3n";if(t.indexOf("Error")===0)return"\u26a0 Revisar";return t;}
+function perfilLocal(){try{return JSON.parse(localStorage.getItem(PERFIL_KEY)||"{}")||{}}catch(e){return{}}}
+function inicialActual(){var p=perfilLocal();if(p.inicialManual&&p.inicial)return String(p.inicial).charAt(0).toUpperCase();var a=apodoActual();if(a)return a.charAt(0).toUpperCase();if(p.inicial&&p.nombre&&p.nombre!=="Opositor/a")return String(p.inicial).charAt(0).toUpperCase();return"\ud83d\udc64";}
+function refreshPerfilUI(){var a=apodoActual(),p=perfilLocal(),ini=inicialActual();
+  var nombre=a||(p.nombre&&p.nombre!=="Opositor/a"?p.nombre:"");
+  var sub=document.getElementById("perfilNombreSub");if(sub)sub.textContent=nombre||"Pon tu nombre o apodo";
+  var ni=document.getElementById("nombreInput");if(ni&&document.activeElement!==ni)ni.value=nombre||"";
+  var ln=document.getElementById("levelName");if(ln&&nombre)ln.textContent=nombre;
+  document.querySelectorAll(".js-avatar").forEach(function(el){el.textContent=ini;if(p.color&&(el.classList.contains("perfil-mini-avatar")||el.classList.contains("home-avatar")))el.style.background=p.color;if(p.color)el.style.color="#fff";});
+  var ii=document.getElementById("inicialInput");if(ii&&document.activeElement!==ii)ii.value=ini.length===1?ini:"";
+  var isub=document.getElementById("perfilImagenSub");if(isub)isub.textContent="Inicial "+ini+" \u00b7 "+(p.colorName||"azul");
+  document.querySelectorAll(".swatch").forEach(function(b){b.textContent=ini;});
+  var cs=document.getElementById("aula-perfil-cuenta-sub");if(cs)cs.textContent=user?((a?a+" \u00b7 ":"")+statusText):"Entra para sincronizar m\u00f3vil y tablet";
+  var cp=document.getElementById("aula-perfil-cuenta-pill");if(cp)cp.textContent=user?estadoCorto(statusText):"Sin sesi\u00f3n";}
+function setStatus(t,ok){statusText=t;if(ok)lastOk=Date.now();var b=document.getElementById("aula-cuenta-btn");
+  if(b){var av=b.querySelector(".aula-cuenta-avatar"),tx=b.querySelector(".aula-cuenta-texto"),p=perfilLocal();
+    if(av){av.textContent=inicialActual();av.style.background=p.color||"#2f6fd0";}
+    if(tx)tx.textContent=apodoLabel()+" \u00b7 "+estadoCorto(t);
+    b.title=user?user.email:"Crear cuenta o entrar para sincronizar";b.setAttribute("aria-label","Mi cuenta: "+apodoLabel()+", "+t);}
+  var s=document.getElementById("aula-cuenta-estado");if(s)s.textContent=t+(user?" \u00b7 "+user.email:"");refreshPerfilUI();}
 
 var PERFIL_KEY=APP_ID==="aula-ss"?"aula-ss-perfil-v1":"aula-perfil-v1";
 var APODO_KEY=APP_ID==="aula-ss"?"aula-ss-apodo-v1":"aula-apodo-v1";
 function apodoGuardado(){try{var a=(localStorage.getItem(APODO_KEY)||"").trim();if(a)return a;var p=JSON.parse(localStorage.getItem(PERFIL_KEY)||"{}");if(p&&p.nombre&&p.nombre!=="Opositor/a")return String(p.nombre).trim();}catch(e){}return "";}
 function apodoActual(){var a=(user&&user.displayName?String(user.displayName).trim():"")||apodoGuardado();return a.slice(0,20);}
 function apodoLabel(){var a=apodoActual();if(!a)return "Cuenta";return a.length>12?a.slice(0,11)+"…":a;}
-function guardarApodoLocal(a){try{rawSet.call(localStorage,APODO_KEY,a);var p={};try{p=JSON.parse(localStorage.getItem(PERFIL_KEY)||"{}")||{}}catch(e){}if(a){p.nombre=a;if(!p.inicial||p.inicial==="O")p.inicial=a.charAt(0).toUpperCase();localStorage.setItem(PERFIL_KEY,JSON.stringify(p));}}catch(e){}}
+function guardarApodoLocal(a){try{rawSet.call(localStorage,APODO_KEY,a);var p={};try{p=JSON.parse(localStorage.getItem(PERFIL_KEY)||"{}")||{}}catch(e){}if(a){p.nombre=a;if(!p.inicialManual)p.inicial=a.charAt(0).toUpperCase();localStorage.setItem(PERFIL_KEY,JSON.stringify(p));}refreshPerfilUI();}catch(e){}}
 function syncApodo(){if(!user)return;var dn=user.displayName?String(user.displayName).trim():"";var local=apodoGuardado();if(dn&&dn!==local)guardarApodoLocal(dn);else if(!dn&&local&&user.updateProfile)user.updateProfile({displayName:local}).catch(function(){});}
 function parse(v){try{return JSON.parse(v)}catch(e){return undefined}}
 function isObj(v){return v&&typeof v==="object"&&!Array.isArray(v)}
@@ -3565,8 +3582,12 @@ function el(html){var d=document.createElement("div");d.innerHTML=html;return d.
 function buildUI(){
   if(document.getElementById("aula-cuenta-btn"))return;
   var style=document.createElement("style");
-  style.textContent="#aula-cuenta-btn{position:fixed;top:calc(env(safe-area-inset-top,0px) + 64px);right:10px;z-index:9990;border:1px solid rgba(0,0,0,.18);background:rgba(255,255,255,.94);color:#17365d;border-radius:999px;padding:7px 12px;font:600 13px system-ui,sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.16);max-width:54vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}"
+  style.textContent="#aula-cuenta-btn{position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);right:10px;z-index:9990;display:inline-flex;align-items:center;gap:7px;border:1px solid rgba(0,0,0,.16);background:rgba(255,255,255,.96);color:#17365d;border-radius:999px;padding:4px 11px 4px 4px;font:600 13px system-ui,sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.14);max-width:min(46vw,220px);white-space:nowrap;cursor:pointer;min-height:36px}"
+  +".aula-cuenta-avatar{flex:none;width:27px;height:27px;border-radius:50%;background:#2f6fd0;color:#fff;display:grid;place-items:center;font:800 14px system-ui,sans-serif}"
+  +".aula-cuenta-texto{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
   +"#aula-cuenta-btn.en-cabecera{position:static;margin-left:auto;box-shadow:none;flex:0 1 auto}"
+  +".topbar-in{gap:8px!important}.topbar .brand{flex:1 1 auto;min-width:0}.topbar .brand>span:last-child{min-width:0}.topbar .brand-name,.topbar .brand-sub{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.topbar .avatar.js-avatar{display:none!important}"
+  +".aula-header-inner{padding-right:158px!important;box-sizing:border-box}"
   +"#aula-cuenta-fondo{position:fixed;inset:0;z-index:10000;background:rgba(10,20,40,.55);display:none;align-items:center;justify-content:center;padding:16px;box-sizing:border-box}"
   +"#aula-cuenta-caja{background:#fff;color:#17233b;border-radius:18px;max-width:420px;width:100%;padding:22px;box-sizing:border-box;font:16px system-ui,sans-serif;box-shadow:0 18px 50px rgba(0,0,0,.3)}"
   +"#aula-cuenta-caja h2{margin:0 0 8px;font-size:22px}#aula-cuenta-caja p{line-height:1.45;color:#43536b}"
@@ -3575,9 +3596,9 @@ function buildUI(){
   +"#aula-cuenta-caja button{border:0;border-radius:11px;padding:12px 14px;font-weight:700;font-size:15px;cursor:pointer}"
   +".aula-cuenta-principal{background:#1769d2;color:#fff;width:100%;margin-top:16px}.aula-cuenta-sec{background:#e8eef7;color:#17365d;width:100%;margin-top:9px}"
   +"#aula-cuenta-msg{min-height:22px;color:#9b2226;font-weight:600}#aula-cuenta-estado{font-weight:700;color:#1769d2}"
-  +"@media(max-width:640px){#aula-cuenta-btn{top:calc(env(safe-area-inset-top,0px) + 58px);font-size:12px;padding:6px 10px;max-width:48vw}}";
+  +"@media(max-width:640px){#aula-cuenta-btn{font-size:12.5px;max-width:44vw}.aula-header-inner{padding-right:142px!important}.topbar .brand-sub{display:none}}";
   document.head.appendChild(style);
-  var btn=document.createElement("button");btn.id="aula-cuenta-btn";btn.type="button";btn.textContent="Cuenta · Sin sesión";
+  var btn=document.createElement("button");btn.id="aula-cuenta-btn";btn.type="button";btn.innerHTML='<span class="aula-cuenta-avatar" aria-hidden="true">\ud83d\udc64</span><span class="aula-cuenta-texto">Cuenta \u00b7 Entrar</span>';
   btn.setAttribute("data-aula-firebase-sync","1");
   var cab=document.querySelector(".topbar-in");
   if(cab){btn.className="en-cabecera";cab.appendChild(btn);}else document.body.appendChild(btn);
@@ -3596,7 +3617,13 @@ function buildUI(){
   function msg(t){document.getElementById("aula-cuenta-msg").textContent=t||"";}
   function refresh(){document.getElementById("aula-cuenta-form").style.display=user?"none":"block";
     document.getElementById("aula-cuenta-sesion").style.display=user?"block":"none";var ai=document.getElementById("aula-cuenta-apodo");if(ai&&document.activeElement!==ai)ai.value=apodoActual();setStatus(statusText);}
-  btn.onclick=function(){fondo.style.display="flex";msg("");refresh();};
+  function abrirCuenta(){fondo.style.display="flex";msg("");refresh();}
+  btn.onclick=abrirCuenta;
+  document.addEventListener("click",function(e){if(e.target.closest&&e.target.closest("[data-aula-cuenta-open]"))abrirCuenta();});
+  window.__aulaAbrirCuenta=abrirCuenta;
+  window.__aulaSetApodo=function(a){a=String(a||"").trim().slice(0,20);guardarApodoLocal(a);setStatus(statusText);scheduleUpload(300);
+    if(user&&user.updateProfile)user.updateProfile({displayName:a||null}).catch(function(){});};
+  window.__aulaSalir=function(){if(!user)return Promise.resolve(false);return upload().then(function(){return auth.signOut();}).then(function(){return true;});};
   fondo.addEventListener("click",function(e){if(e.target===fondo)fondo.style.display="none";});
   document.getElementById("aula-cuenta-cerrar").onclick=function(){fondo.style.display="none";};
   function cred(){return{email:document.getElementById("aula-cuenta-email").value.trim(),clave:document.getElementById("aula-cuenta-clave").value};}
@@ -3617,7 +3644,7 @@ function buildUI(){
   document.getElementById("aula-cuenta-ahora").onclick=function(){msg("Sincronizando…");downloadAndMerge().then(function(){msg("");refresh();});};
   document.getElementById("aula-cuenta-salir").onclick=function(){msg("Guardando antes de salir…");
     upload().then(function(){return auth.signOut();}).then(function(){msg("");refresh();}).catch(function(){msg("No se pudo salir. Inténtalo de nuevo.");});};
-  window.__aulaCuentaRefresh=refresh;
+  window.__aulaCuentaRefresh=refresh;var a0=apodoActual();if(a0)guardarApodoLocal(a0);setStatus(statusText);
 }
 function init(){
   buildUI();
