@@ -3732,7 +3732,7 @@ return{montar:montar,conteo:function(){return{banco:BANCO.length,supuestos:SUPUE
    un test/simulacro no se recarga: sale un botón discreto «Actualizar».
    En cada publicación hay que subir el marcador AULA_VERSION de abajo y
    el version.json junto a index.html con el mismo valor (fecha AAAAMMDDHHMM). */
-window.AULA_VERSION="202612261145";
+window.AULA_VERSION="202612261200";
 (function(){
   var comprobando=false;
   function enExamen(){
@@ -3789,7 +3789,7 @@ var KEY_RE=/^aula-ss-/;
 var META_KEY="aula-sync-meta-v1";
 var BACKUP_KEY="aula-sync-copia-previa-"+APP_ID;
 var rawSet=Storage.prototype.setItem, rawRemove=Storage.prototype.removeItem;
-var user=null, auth=null, db=null, syncing=false, queued=false, initialDone=false, dirty=false, lastPull=0, statusText="Sin sesión", lastOk=0;
+var user=null, auth=null, db=null, syncing=false, queued=false, initialDone=false, dirty=false, lastPull=0, statusText="Sin sesión", lastOk=0, changeSeq=0, seqSincronizado=0;
 var resetting=false;
 function ownKey(k){return !!k && KEY_RE.test(k) && (APP_ID!=="aula" || !/^aula-ss-/.test(k));}
 function relevant(k){return ownKey(k) && k.indexOf("aula-sync-")!==0 && k!=="aula-ayuda-tickets" && !/quiz-v1$/.test(k) && !/-en-curso-v1$/.test(k);}
@@ -3801,7 +3801,7 @@ function deviceId(){var m=meta();if(!m.device){m.device="disp-"+Math.random().to
 function collect(){var datos={},m=meta();for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(relevant(k))datos[k]=localStorage.getItem(k);}return{datos:datos,keyTimes:m.keyTimes||{},deleted:m.deleted||{}};}
 function hash(s){var h=0;for(var i=0;i<s.length;i++){h=((h<<5)-h+s.charCodeAt(i))|0;}return String(h);}
 function hora(ts){try{return new Date(ts).toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit"})}catch(e){return""}}
-function estadoCorto(t){var m=/^Sincronizado\s+(.+)$/.exec(t);if(m)return"\u2713 "+m[1];if(t.indexOf("Sincronizando")===0)return"Sincronizando\u2026";if(t==="Sin sesi\u00f3n")return"Entrar";if(t.indexOf("Sin conexi\u00f3n")===0)return"Sin conexi\u00f3n";if(t.indexOf("Error")===0)return"\u26a0 Revisar";return t;}
+function estadoCorto(t){var m=/^Sincronizado\s+(.+)$/.exec(t);if(m)return"\u2713 "+m[1];if(t.indexOf("Sincronizando")===0)return"Sincronizando\u2026";if(t.indexOf("Sin sincronizar")===0)return"Sin sincronizar";if(t==="Sin sesi\u00f3n")return"Entrar";if(t.indexOf("Sin conexi\u00f3n")===0)return"Sin conexi\u00f3n";if(t.indexOf("Error")===0)return"\u26a0 Revisar";return t;}
 function perfilLocal(){try{return JSON.parse(localStorage.getItem(PERFIL_KEY)||"{}")||{}}catch(e){return{}}}
 function inicialActual(){var p=perfilLocal();if(p.inicialManual&&p.inicial)return String(p.inicial).charAt(0).toUpperCase();var a=apodoActual();if(a)return a.charAt(0).toUpperCase();if(p.inicial&&p.nombre&&p.nombre!=="Opositor/a")return String(p.inicial).charAt(0).toUpperCase();return"\ud83d\udc64";}
 function refreshPerfilUI(){var a=apodoActual(),p=perfilLocal(),ini=inicialActual();
@@ -3820,7 +3820,7 @@ function setStatus(t,ok){statusText=t;if(ok)lastOk=Date.now();var b=document.get
     if(av){av.textContent=inicialActual();av.style.background=p.color||"#2f6fd0";}
     if(tx)tx.textContent=apodoLabel()+" \u00b7 "+estadoCorto(t);
     b.title=user?user.email:"Crear cuenta o entrar para sincronizar";b.setAttribute("aria-label","Mi cuenta: "+apodoLabel()+", "+t);}
-  var s=document.getElementById("aula-cuenta-estado");if(s)s.textContent=t+(user?" \u00b7 "+user.email:"");refreshPerfilUI();}
+  var s=document.getElementById("aula-cuenta-estado");if(s)s.textContent=t+(user?" \u00b7 "+user.email:"");var sb=document.getElementById("aula-sync-btn");if(sb){sb.disabled=!!syncing;sb.classList.toggle("girando",!!syncing);sb.title=user?"Sincronizar ahora":"Entrar para sincronizar";sb.setAttribute("aria-label",user?"Sincronizar ahora":"Entrar para sincronizar");}var ps=document.getElementById("aula-perfil-sync-sub");if(ps)ps.textContent=user?t:"Entra con tu cuenta para sincronizar";refreshPerfilUI();}
 
 var PERFIL_KEY=APP_ID==="aula-ss"?"aula-ss-perfil-v1":"aula-perfil-v1";
 var APODO_KEY=APP_ID==="aula-ss"?"aula-ss-apodo-v1":"aula-apodo-v1";
@@ -3861,6 +3861,7 @@ function uploadNow(){
   if(!user||!db)return Promise.resolve(false);
   if(syncing){queued=true;return Promise.resolve(false);}
   syncing=true;setStatus("Sincronizando…");
+  var seqAlSubir=changeSeq;
   var c=collect(),now=Date.now();
   var payload={version:1,app:APP_ID,actualizadoEn:now,borradoEn:borradoLocal(),dispositivo:deviceId(),datos:c.datos,keyTimes:c.keyTimes,deleted:c.deleted};
   var texto=JSON.stringify(payload),gen=String(now),trozos=[];
@@ -3870,11 +3871,11 @@ function uploadNow(){
   trozos.forEach(function(t,i){batch.set(ref.collection("trozos").doc(gen+"-"+i),{generacion:gen,orden:i,datos:t});});
   batch.set(ref,{app:APP_ID,actualizadoEn:firebase.firestore.FieldValue.serverTimestamp(),updatedAtMs:now,borradoEn:borradoLocal(),dispositivo:deviceId(),generacion:gen,trozos:trozos.length,bytes:texto.length});
   return batch.commit().then(function(){
-    var m=meta();m.uid=user.uid;m.lastSyncAt=now;m.lastHash=hash(texto);saveMeta(m);dirty=false;setStatus("Sincronizado "+hora(now),true);
+    var m=meta();m.uid=user.uid;m.lastSyncAt=now;m.lastHash=hash(texto);saveMeta(m);seqSincronizado=seqAlSubir;dirty=changeSeq!==seqAlSubir;setStatus(dirty?"Sin sincronizar \u00b7 cambios guardados en este aparato":"Sincronizado "+hora(now),!dirty);
     ref.collection("trozos").get().then(function(snap){var b=db.batch(),n=0;snap.forEach(function(d){if(d.data().generacion!==gen){b.delete(d.ref);n++;}});if(n)b.commit().catch(function(){});}).catch(function(){});
     return true;
   }).catch(function(e){setStatus("Error al sincronizar");return false;}).then(function(r){
-    syncing=false;if(queued){queued=false;scheduleUpload(300);}return r;
+    syncing=false;if(queued){queued=false;return uploadNow();}return r;
   });
 }
 function upload(force){
@@ -3904,10 +3905,12 @@ function borrarProgreso(){
   return Promise.resolve(fin(true));
 }
 var uploadTimer=null;
-function scheduleUpload(ms){if(!user||!initialDone||resetting)return;clearTimeout(uploadTimer);uploadTimer=setTimeout(upload,ms||2500);}
+/* Sin sincronización frecuente: los cambios se guardan al instante en este
+   aparato y solo se suben al cerrar/ocultar o al pulsar «Sincronizar ahora». */
+function scheduleUpload(){if(user&&initialDone&&!resetting&&!syncing)setStatus("Sin sincronizar \u00b7 cambios guardados en este aparato");}
 function downloadAndMerge(){
   if(!user||!db||syncing)return Promise.resolve(false);
-  syncing=true;setStatus("Sincronizando…");lastPull=Date.now();
+  syncing=true;setStatus("Sincronizando…");lastPull=Date.now();var seqAlBajar=changeSeq;
   var ref=appRef();
   return ref.get().then(function(snap){
     if(!snap.exists){syncing=false;var m0=meta();
@@ -3929,7 +3932,7 @@ function downloadAndMerge(){
         var soloNube={};Object.keys(cloud.datos||{}).forEach(function(k){if(relevant(k))soloNube[k]=cloud.datos[k];});
         var cambio=applyDatos(soloNube);
         var mb=meta();mb.uid=user.uid;mb.keyTimes=cloud.keyTimes||{};mb.deleted=cloud.deleted||{};mb.lastSyncAt=cloud.actualizadoEn||man.updatedAtMs||Date.now();mb.borrados=mb.borrados||{};mb.borrados[APP_ID]=cloudEpoch;saveMeta(mb);
-        syncing=false;setStatus("Sincronizado "+hora(Date.now()),true);
+        syncing=false;dirty=changeSeq>seqAlBajar;setStatus(dirty?"Sin sincronizar \u00b7 cambios guardados en este aparato":"Sincronizado "+hora(Date.now()),!dirty);
         if(cambio){try{sessionStorage.setItem("aula-sync-recarga-"+user.uid+"-"+cloudEpoch,"1");}catch(e){}location.reload();}
         return true;}
       if(cloudEpoch>localEpoch)marcarBorrado(cloudEpoch);
@@ -3955,7 +3958,7 @@ function downloadAndMerge(){
       var m2=meta();m2.uid=user.uid;m2.keyTimes=keyTimes;m2.deleted=deleted;m2.lastSyncAt=cloud.actualizadoEn||man.updatedAtMs||Date.now();saveMeta(m2);
       syncing=false;
       var mergedTexto=JSON.stringify(merged),cloudTexto=JSON.stringify(cloud.datos||{});
-      var finish=function(){setStatus("Sincronizado "+hora(Date.now()),true);
+      var finish=function(){dirty=changeSeq>Math.max(seqAlBajar,seqSincronizado);setStatus(dirty?"Sin sincronizar \u00b7 cambios guardados en este aparato":"Sincronizado "+hora(Date.now()),!dirty);
         if(changed){var flag="aula-sync-recarga-"+user.uid+"-"+(cloud.actualizadoEn||gen);
           try{if(!sessionStorage.getItem(flag)){sessionStorage.setItem(flag,"1");location.reload();}}catch(e){}}
         return true;};
@@ -3966,17 +3969,16 @@ function downloadAndMerge(){
 }
 /* Detectar cambios locales sin tocar el funcionamiento de la app */
 Storage.prototype.setItem=function(k,v){var r=rawSet.apply(this,arguments);
-  if(this===localStorage&&relevant(k)&&!resetting){var m=meta();m.keyTimes=m.keyTimes||{};m.keyTimes[k]=Date.now();if(m.deleted)delete m.deleted[k];saveMeta(m);dirty=true;scheduleUpload();}
+  if(this===localStorage&&relevant(k)&&!resetting){var m=meta();m.keyTimes=m.keyTimes||{};m.keyTimes[k]=Date.now();if(m.deleted)delete m.deleted[k];saveMeta(m);dirty=true;changeSeq++;scheduleUpload();}
   return r;};
 Storage.prototype.removeItem=function(k){var r=rawRemove.apply(this,arguments);
-  if(this===localStorage&&relevant(k)&&!resetting){var m=meta();m.deleted=m.deleted||{};m.deleted[k]=Date.now();saveMeta(m);dirty=true;scheduleUpload();}
+  if(this===localStorage&&relevant(k)&&!resetting){var m=meta();m.deleted=m.deleted||{};m.deleted[k]=Date.now();saveMeta(m);dirty=true;changeSeq++;scheduleUpload();}
   return r;};
 document.addEventListener("visibilitychange",function(){
-  if(document.visibilityState==="hidden"){if(dirty)upload();}
-  else if(user&&initialDone&&Date.now()-lastPull>60000){if(dirty)upload().then(downloadAndMerge);else downloadAndMerge();}
+  if(document.visibilityState==="hidden"&&dirty)upload();
 });
 window.addEventListener("pagehide",function(){if(dirty)upload();});
-window.addEventListener("online",function(){if(user&&initialDone)downloadAndMerge();});
+window.addEventListener("beforeunload",function(){if(dirty)upload();});
 /* Interfaz */
 function el(html){var d=document.createElement("div");d.innerHTML=html;return d.firstChild;}
 function buildUI(){
@@ -3985,6 +3987,9 @@ function buildUI(){
   style.textContent="#aula-cuenta-btn{position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);right:10px;z-index:9990;display:inline-flex;align-items:center;gap:7px;border:1px solid rgba(0,0,0,.16);background:rgba(255,255,255,.96);color:#17365d;border-radius:999px;padding:4px 11px 4px 4px;font:600 13px system-ui,sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.14);max-width:min(46vw,220px);white-space:nowrap;cursor:pointer;min-height:36px}"
   +".aula-cuenta-avatar{flex:none;width:27px;height:27px;border-radius:50%;background:#2f6fd0;color:#fff;display:grid;place-items:center;font:800 14px system-ui,sans-serif}"
   +".aula-cuenta-texto{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
+  +"#aula-sync-btn{flex:none;width:36px;height:36px;border-radius:50%;border:1px solid rgba(0,0,0,.16);background:rgba(255,255,255,.96);color:#1769d2;font:700 19px system-ui,sans-serif;display:grid;place-items:center;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.14);padding:0}"
+  +"#aula-sync-btn.en-cabecera{box-shadow:none}#aula-sync-btn:disabled{opacity:.55;cursor:wait}"
+  +"#aula-sync-btn.girando{animation:aula-sync-giro 1s linear infinite}@keyframes aula-sync-giro{to{transform:rotate(360deg)}}"
   +"#aula-cuenta-btn.en-cabecera{position:static;margin-left:auto;box-shadow:none;flex:0 1 auto}"
   +".topbar-in{gap:8px!important}.topbar .brand{flex:1 1 auto;min-width:0}.topbar .brand>span:last-child{min-width:0}.topbar .brand-name,.topbar .brand-sub{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.topbar .avatar.js-avatar{display:none!important}"
   +".aula-header-inner{padding-right:158px!important;box-sizing:border-box}"
@@ -4001,11 +4006,13 @@ function buildUI(){
   document.head.appendChild(style);
   var btn=document.createElement("button");btn.id="aula-cuenta-btn";btn.type="button";btn.innerHTML='<span class="aula-cuenta-avatar" aria-hidden="true">\ud83d\udc64</span><span class="aula-cuenta-texto">Cuenta \u00b7 Entrar</span>';
   btn.setAttribute("data-aula-firebase-sync","1");
+  var syncBtn=document.createElement("button");syncBtn.id="aula-sync-btn";syncBtn.type="button";syncBtn.textContent="\u21bb";
+  syncBtn.title="Sincronizar ahora";syncBtn.setAttribute("aria-label","Sincronizar ahora");
   var cab=document.querySelector(".topbar-in");
-  if(cab){btn.className="en-cabecera";cab.appendChild(btn);}else document.body.appendChild(btn);
+  if(cab){btn.className="en-cabecera";syncBtn.className="en-cabecera";cab.appendChild(btn);cab.appendChild(syncBtn);}else{document.body.appendChild(btn);syncBtn.style.cssText="position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);right:10px;z-index:9990";btn.style.right="54px";document.body.appendChild(syncBtn);}
   var fondo=el('<div id="aula-cuenta-fondo" role="dialog" aria-modal="true" aria-label="Cuenta y sincronización"><div id="aula-cuenta-caja">'
     +'<h2>Tu cuenta</h2><p id="aula-cuenta-estado">Sin sesión</p>'
-    +'<p>Con tu cuenta, tu progreso se guarda también en la nube y se sincroniza entre teléfono y tablet. Cada persona debe usar su propia cuenta.</p>'
+    +'<p>Con tu cuenta, tu progreso se guarda también en la nube. Mientras estudias se guarda en este aparato; se sincroniza al abrir, al cerrar y cuando pulses «Sincronizar ahora». Cada persona debe usar su propia cuenta.</p>'
     +'<div id="aula-cuenta-form"><label for="aula-cuenta-email">Correo</label><input id="aula-cuenta-email" type="email" autocomplete="email" inputmode="email">'
     +'<label for="aula-cuenta-clave">Clave</label><input id="aula-cuenta-clave" type="password" autocomplete="current-password">'
     +'<button type="button" class="aula-cuenta-principal" id="aula-cuenta-entrar">Entrar</button>'
@@ -4027,6 +4034,8 @@ function buildUI(){
     document.getElementById("aula-cuenta-sesion").style.display=user?"block":"none";var ai=document.getElementById("aula-cuenta-apodo");if(ai&&document.activeElement!==ai)ai.value=apodoActual();setStatus(statusText);}
   function abrirCuenta(){fondo.style.display="flex";msg("");refresh();}
   btn.onclick=abrirCuenta;
+  function sincronizarManual(){if(!user){abrirCuenta();return Promise.resolve(false);}return downloadAndMerge();}
+  syncBtn.onclick=function(){sincronizarManual();};
   document.addEventListener("click",function(e){if(e.target.closest&&e.target.closest("[data-aula-cuenta-open]"))abrirCuenta();});
   window.__aulaAbrirCuenta=abrirCuenta;
   window.__aulaSetApodo=function(a){a=String(a||"").trim().slice(0,20);guardarApodoLocal(a);setStatus(statusText);scheduleUpload(300);
@@ -4049,7 +4058,7 @@ function buildUI(){
   document.getElementById("aula-cuenta-recuperar").onclick=function(){var c=cred();if(!c.email){msg("Escribe primero tu correo.");return;}
     auth.sendPasswordResetEmail(c.email).then(function(){msg("Te hemos enviado un correo para cambiar la clave.");}).catch(function(e){msg(error(e));});};
   document.getElementById("aula-cuenta-guardar-apodo").onclick=function(){var a=document.getElementById("aula-cuenta-apodo").value.trim().slice(0,20);guardarApodoLocal(a);msg("Guardando apodo…");var done=function(){msg(a?"Apodo guardado: "+a:"Apodo quitado.");setStatus(statusText);scheduleUpload(300);};if(user&&user.updateProfile)user.updateProfile({displayName:a||null}).then(done).catch(function(){msg("Apodo guardado aquí; se sincronizará al conectar.");setStatus(statusText);});else done();};
-  document.getElementById("aula-cuenta-ahora").onclick=function(){msg("Sincronizando…");downloadAndMerge().then(function(){msg("");refresh();});};
+  document.getElementById("aula-cuenta-ahora").onclick=function(){msg("Sincronizando…");sincronizarManual().then(function(ok){msg(ok?"":("No se pudo sincronizar. Tus cambios siguen guardados en este aparato."));refresh();});};
   document.getElementById("aula-cuenta-salir").onclick=function(){msg("Guardando antes de salir…");
     upload().then(function(){return auth.signOut();}).then(function(){msg("");refresh();}).catch(function(){msg("No se pudo salir. Inténtalo de nuevo.");});};
   function abrirBorrar(){abrirCuenta();var panel=document.getElementById("aula-borrar-panel");panel.style.display="block";avisoBorrar();var inp=document.getElementById("aula-borrar-input");inp.value="";document.getElementById("aula-borrar-confirmar").disabled=true;setTimeout(function(){inp.focus();},50);}
@@ -4068,6 +4077,12 @@ function buildUI(){
     var ver=document.querySelector(".perfil-version");
     if(ver&&ver.parentNode)ver.parentNode.insertBefore(grupo,ver);else delBtn.parentNode.insertBefore(grupo,delBtn);
     document.getElementById("aula-perfil-borrar-btn").onclick=abrirBorrar;
+    if(!document.getElementById("aula-perfil-sync")){
+      var sg=document.createElement("div");sg.className="perfil-group";sg.id="aula-perfil-sync";
+      sg.innerHTML='<div class="perfil-item"><button type="button" class="perfil-row" id="aula-perfil-sync-btn"><span class="perfil-ic" style="background:#e8eef7;color:#1769d2;font-size:21px;font-weight:700" aria-hidden="true">\u21bb</span><span class="perfil-main"><b>Sincronizar ahora</b><span id="aula-perfil-sync-sub">Al abrir, al cerrar o cuando t\u00fa le des</span></span><svg class="chev" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg></button></div>';
+      grupo.parentNode.insertBefore(sg,grupo);
+      document.getElementById("aula-perfil-sync-btn").onclick=function(){sincronizarManual();};
+    }
   }
   window.__aulaCuentaRefresh=refresh;var a0=apodoActual();if(a0)guardarApodoLocal(a0);setStatus(statusText);
 }
@@ -4083,7 +4098,7 @@ function init(){
       if(window.__aulaCuentaRefresh)window.__aulaCuentaRefresh();
       if(!u){setStatus("Sin sesión");return;}
       setStatus("Sincronizando…");
-      downloadAndMerge().then(function(){initialDone=true;if(dirty)scheduleUpload(500);});
+      downloadAndMerge().then(function(){initialDone=true;if(dirty)scheduleUpload();});
     });
   }catch(e){setStatus("Error al sincronizar");}
 }
