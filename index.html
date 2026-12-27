@@ -4362,7 +4362,7 @@ return{montar:montar,conteo:function(){return{banco:BANCO.length,supuestos:SUPUE
    un test/simulacro no se recarga: sale un botón discreto «Actualizar».
    En cada publicación hay que subir el marcador AULA_VERSION de abajo y
    el version.json junto a index.html con el mismo valor (fecha AAAAMMDDHHMM). */
-window.AULA_VERSION="202612270929";
+window.AULA_VERSION="202612271245";
 (function(){
   var comprobando=false;
   function enExamen(){
@@ -4424,11 +4424,9 @@ function correoAprobado(email){
   return AULA_APROBADOS.indexOf(e)>=0;
 }
 function cuentaPermitida(u){
-  if(!u)return false;
-  if(correoAprobado(u.email))return true;
-  var ct=u.metadata&&u.metadata.creationTime?Date.parse(u.metadata.creationTime):0;
-  if(!ct)return true; /* sin fecha no se bloquea a quien ya estaba */
-  return ct<=AULA_CORTE_EXISTENTES;
+  /* Una cuenta ya existente entra siempre. La lista de aprobados solo
+     limita crear una cuenta nueva desde esta página. */
+  return !!u;
 }
 var KEY_RE=/^aula-ss-/;
 var META_KEY="aula-sync-meta-v1";
