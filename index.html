@@ -2688,9 +2688,18 @@ function renderRestore(){
     return x.slug===state.course.slug&&
       !(state.quiz&&state.quiz.savedId===x.id)});
   if(!list.length){el.innerHTML="";return}
-  el.innerHTML='<div class="card" style="margin-top:14px"><b>Test y simulacros a medias ('+
-    list.length+')</b><p class="muted small" style="margin:4px 0 10px">'+
-    'Guardados en este aparato. Pulsa Continuar para seguir donde ibas.</p>'+
+  var open=state.restoreOpen===undefined?list.length<=1:state.restoreOpen;
+  el.innerHTML='<div class="card" style="margin-top:14px">'+
+    '<div style="display:flex;gap:12px;align-items:center">'+
+    '<b style="flex:1;min-width:0">Test y simulacros a medias ('+list.length+')</b>'+
+    '<button type="button" class="td-toggle" id="restoreToggle" aria-expanded="'+open+
+    '" aria-label="'+(open?"Recoger":"Desplegar")+' la lista de test a medias">'+
+    '<svg class="td-chev'+(open?" open":"")+'" width="19" height="19" viewBox="0 0 24 24" '+
+    'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">'+
+    '<path d="m6 9 6 6 6-6"/></svg></button></div>'+
+    (open?'<p class="muted small" style="margin:4px 0 10px">'+
+    'Guardados en este aparato. Pulsa Continuar para seguir donde ibas.</p>':"")+
+    (open?
     list.map(function(saved,i){
       var answered=saved.answers.filter(function(a){return a!==null}).length;
       var tipo=saved.cfg.kind==="simulacro"?"Simulacro":"Test";
@@ -2701,7 +2710,10 @@ function renderRestore(){
         " contestadas"+(saved.cfg.subtitle?" · "+esc(saved.cfg.subtitle):"")+"</span></span>"+
         '<button type="button" class="btn" data-restore-quiz="'+esc(saved.id)+'">Continuar</button>'+
         '<button type="button" class="btn ghost" data-discard-quiz="'+esc(saved.id)+'">Descartar</button></div>';
-    }).join("")+"</div>";
+    }).join(""):"")+"</div>";
+  var tog=$("#restoreToggle");
+  if(tog)tog.addEventListener("click",function(){
+    state.restoreOpen=!open;renderRestore()});
   $$("#quizRestore [data-restore-quiz]").forEach(function(btn){
     btn.addEventListener("click",function(){
       var saved=quizSavedList().filter(function(x){return x.id===btn.dataset.restoreQuiz})[0];
@@ -4521,7 +4533,7 @@ return{montar:montar,conteo:function(){return{banco:BANCO.length,supuestos:SUPUE
    un test/simulacro no se recarga: sale un botón discreto «Actualizar».
    En cada publicación hay que subir el marcador AULA_VERSION de abajo y
    el version.json junto a index.html con el mismo valor (fecha AAAAMMDDHHMM). */
-window.AULA_VERSION="202612271530";
+window.AULA_VERSION="202612271631";
 (function(){
   var comprobando=false;
   function enExamen(){
