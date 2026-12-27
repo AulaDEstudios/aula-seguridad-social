@@ -4362,7 +4362,7 @@ return{montar:montar,conteo:function(){return{banco:BANCO.length,supuestos:SUPUE
    un test/simulacro no se recarga: sale un botón discreto «Actualizar».
    En cada publicación hay que subir el marcador AULA_VERSION de abajo y
    el version.json junto a index.html con el mismo valor (fecha AAAAMMDDHHMM). */
-window.AULA_VERSION="202612271245";
+window.AULA_VERSION="202612271300";
 (function(){
   var comprobando=false;
   function enExamen(){
@@ -4636,14 +4636,14 @@ function buildUI(){
   +"#aula-cuenta-btn.en-cabecera{position:static;margin-left:auto;box-shadow:none;flex:0 1 auto}"
   +".topbar-in{gap:8px!important}.topbar .brand{flex:1 1 auto;min-width:0}.topbar .brand>span:last-child{min-width:0}.topbar .brand-name,.topbar .brand-sub{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.topbar .avatar.js-avatar{display:none!important}"
   +".aula-header-inner{padding-right:158px!important;box-sizing:border-box}"
-  +"#aula-cuenta-fondo{position:fixed;inset:0;z-index:10000;background:rgba(10,20,40,.55);display:none;align-items:center;justify-content:center;padding:16px;box-sizing:border-box}"
-  +"#aula-cuenta-caja{background:#fff;color:#17233b;border-radius:18px;max-width:420px;width:100%;padding:22px;box-sizing:border-box;font:16px system-ui,sans-serif;box-shadow:0 18px 50px rgba(0,0,0,.3)}"
+  +"#aula-cuenta-fondo{position:fixed;inset:0;z-index:10000;background:rgba(10,20,40,.55);display:none;align-items:flex-start;justify-content:center;padding:16px;box-sizing:border-box;overflow-y:auto;-webkit-overflow-scrolling:touch}"
+  +"#aula-cuenta-caja{background:#fff;color:#17233b;border-radius:18px;max-width:420px;width:100%;max-height:calc(100dvh - 32px);overflow-y:auto;-webkit-overflow-scrolling:touch;margin:auto;padding:22px;box-sizing:border-box;font:16px system-ui,sans-serif;box-shadow:0 18px 50px rgba(0,0,0,.3)}"
   +"#aula-cuenta-caja h2{margin:0 0 8px;font-size:22px}#aula-cuenta-caja p{line-height:1.45;color:#43536b}"
   +"#aula-cuenta-caja label{display:block;font-weight:600;margin:14px 0 5px}"
   +"#aula-cuenta-caja input{width:100%;box-sizing:border-box;padding:12px;border:1px solid #b9c4d6;border-radius:10px;font-size:16px}"
   +"#aula-cuenta-caja button{border:0;border-radius:11px;padding:12px 14px;font-weight:700;font-size:15px;cursor:pointer}"
   +".aula-cuenta-principal{background:#1769d2;color:#fff;width:100%;margin-top:16px}.aula-cuenta-sec{background:#e8eef7;color:#17365d;width:100%;margin-top:9px}"
-  +"#aula-cuenta-msg{min-height:22px;color:#9b2226;font-weight:600}#aula-cuenta-estado{font-weight:700;color:#1769d2}"
+  +"#aula-cuenta-msg{min-height:22px;color:#9b2226;font-weight:700;margin:12px 0 0}#aula-cuenta-msg:not(:empty){background:#fdecea;border:1px solid #e0b4b0;border-radius:10px;padding:10px 12px}.aula-cuenta-principal:disabled{opacity:.65}#aula-cuenta-estado{font-weight:700;color:#1769d2}"
   +".aula-borrar-zona{border-top:1px solid #e3d7d7;margin-top:18px;padding-top:6px}.aula-borrar-abrir{background:#fff;color:#b3261e;border:1px solid #e0b4b0!important;width:100%;margin-top:10px}.aula-borrar-confirmar{background:#b3261e;color:#fff;width:100%;margin-top:10px}.aula-borrar-confirmar:disabled{opacity:.45;cursor:not-allowed}"
   +"@media(max-width:640px){#aula-cuenta-btn{font-size:12.5px;max-width:44vw}.aula-header-inner{padding-right:142px!important}.topbar .brand-sub{display:none}}";
   document.head.appendChild(style);
@@ -4658,7 +4658,7 @@ function buildUI(){
     +'<p>Con tu cuenta, tu progreso se guarda también en la nube. Mientras estudias se guarda en este aparato; se sincroniza al abrir, al cerrar y cuando pulses «Sincronizar ahora». Cada persona debe usar su propia cuenta.</p>'
     +'<div id="aula-cuenta-form"><label for="aula-cuenta-email">Correo</label><input id="aula-cuenta-email" type="email" autocomplete="email" inputmode="email">'
     +'<label for="aula-cuenta-clave">Clave</label><input id="aula-cuenta-clave" type="password" autocomplete="current-password">'
-    +'<button type="button" class="aula-cuenta-principal" id="aula-cuenta-entrar">Entrar</button>'
+    +'<button type="button" class="aula-cuenta-principal" id="aula-cuenta-entrar">Entrar</button><p id="aula-cuenta-msg" role="alert" aria-live="polite"></p>'
     +'<button type="button" class="aula-cuenta-sec" id="aula-cuenta-crear">Crear cuenta (solo si estás aprobado)</button>'
     +'<p style="margin:16px 0 0"><b>¿No tienes cuenta?</b> El acceso es solo para personas aprobadas por el dueño del aula. Pide acceso con tu correo y tu apodo: te avisarán cuando estés aprobado y entonces podrás crear tu cuenta con ese mismo correo.</p>'
     +'<label for="aula-cuenta-apodo-solicitud">Nombre o apodo</label><input id="aula-cuenta-apodo-solicitud" type="text" maxlength="20" autocomplete="nickname" placeholder="Ej.: María">'
@@ -4672,7 +4672,7 @@ function buildUI(){
     +'<label for="aula-borrar-input">Escribe BORRAR para confirmar</label><input id="aula-borrar-input" type="text" autocomplete="off" autocapitalize="characters" placeholder="BORRAR">'
     +'<button type="button" class="aula-borrar-confirmar" id="aula-borrar-confirmar" disabled>Borrar definitivamente</button>'
     +'<button type="button" class="aula-cuenta-sec" id="aula-borrar-cancelar">Cancelar</button></div></div>'
-    +'<p id="aula-cuenta-msg"></p><button type="button" class="aula-cuenta-sec" id="aula-cuenta-cerrar">Cerrar</button></div></div>');
+    +'<button type="button" class="aula-cuenta-sec" id="aula-cuenta-cerrar">Cerrar</button></div></div>');
   document.body.appendChild(fondo);
   function msg(t){document.getElementById("aula-cuenta-msg").textContent=t||"";}
   function avisoBorrar(){var av=document.getElementById("aula-borrar-aviso");if(!av)return;var conjunto=APP_ID==="aula"?"Aula de estudio y Aula de estudios 2.0 comparten el mismo progreso: se borrar\u00e1 en las dos.":"Solo se borra el progreso de Aula Seguridad Social.";av.textContent=conjunto+(user?" Tambi\u00e9n se borra de la nube, para que no vuelva al sincronizar ni en la tablet.":" Sin sesi\u00f3n solo se borra en este aparato: si luego entras con tu cuenta, puede bajar el progreso guardado en la nube.");}
@@ -4696,9 +4696,19 @@ function buildUI(){
     if(c.indexOf("weak-password")>=0)return"La clave debe tener al menos 6 caracteres.";
     if(c.indexOf("invalid-email")>=0)return"Escribe un correo válido.";
     if(c.indexOf("network")>=0)return"Sin conexión. Tu progreso sigue guardado en este aparato.";
+    if(c.indexOf("too-many-requests")>=0)return"Demasiados intentos. Espera unos minutos y prueba otra vez.";
+    if(c.indexOf("operation-not-allowed")>=0||c.indexOf("unauthorized-domain")>=0)return"El acceso está bloqueado en esta página ("+c+"). Avísale a Concu.";
+    if(c)return"No se pudo entrar ("+c+"). Inténtalo de nuevo.";
     return"No se pudo. Inténtalo de nuevo.";}
-  document.getElementById("aula-cuenta-entrar").onclick=function(){var c=cred();msg("Entrando…");
-    auth.signInWithEmailAndPassword(c.email,c.clave).then(function(){msg("");fondo.style.display="none";}).catch(function(e){msg(error(e));});};
+  document.getElementById("aula-cuenta-entrar").onclick=function(){var c=cred();var b=this;
+    if(!c.email||c.email.indexOf("@")<0){msg("Escribe tu correo.");return;}
+    if(!c.clave){msg("Escribe tu clave.");return;}
+    if(!auth){msg("No se ha cargado el acceso. Cierra y vuelve a abrir la web con conexión.");return;}
+    b.disabled=true;b.textContent="Entrando…";msg("Entrando…");
+    var fin=function(){b.disabled=false;b.textContent="Entrar";};
+    var plazo=new Promise(function(_,rej){setTimeout(function(){rej({code:"auth/network-request-failed"});},20000);});
+    try{Promise.race([auth.signInWithEmailAndPassword(c.email,c.clave),plazo]).then(function(){fin();msg("");fondo.style.display="none";}).catch(function(e){fin();msg(error(e));});}
+    catch(e){fin();msg(error(e));}};
   document.getElementById("aula-cuenta-solicitar").onclick=function(){var c=cred();
     var apodo=document.getElementById("aula-cuenta-apodo-solicitud").value.trim();
     if(!c.email||c.email.indexOf("@")<0){msg("Escribe primero tu correo, arriba.");return;}
