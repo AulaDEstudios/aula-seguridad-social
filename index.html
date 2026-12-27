@@ -796,7 +796,7 @@ footer a{color:var(--teal-dark);font-weight:700}
 .tabla-box p{margin:9px 0 0;color:var(--muted);font-size:.86rem}
 .steps{margin:10px 0 0;padding-left:20px;display:grid;gap:6px;color:#33505f}
 .reader-para{cursor:pointer;border-radius:6px}
-mark.hl{border-radius:4px;padding:0 1px;color:inherit}
+mark.hl{border-radius:4px;padding:0;color:inherit}
 .toast{position:fixed;left:16px;right:16px;bottom:calc(88px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));z-index:90;background:#12242e;color:#fff;border-radius:14px;padding:14px 17px;box-shadow:0 18px 40px -14px rgba(10,32,42,.55);max-width:640px;margin:0 auto}
 @media (min-width:900px){.toast{bottom:24px}}
 .aula-quiz-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:13px}
@@ -2616,7 +2616,7 @@ function startQuiz(cfg,mode){
   state.quiz={cfg:cfg,mode:mode,idx:0,answers:cfg.items.map(function(){return null}),
     flags:cfg.items.map(function(){return false}),revealed:cfg.items.map(function(){return false}),
     startedAt:Date.now(),secondsLeft:cfg.minutes?cfg.minutes*60:null,elapsed:0,
-    recorded:false,mapOpen:false};
+    recorded:false,mapOpen:false,savedId:"q"+Date.now()+"-"+Math.floor(Math.random()*1e6)};
   $("#testHome").hidden=true;$("#testMode").hidden=true;$("#examIntro").hidden=true;
   $("#testResult").hidden=true;$("#testRun").hidden=false;
   gotoTestView();updateVolverVisibility();saveQuizState();renderQ();startTimer();
@@ -2641,40 +2641,84 @@ function updateTimer(){
   $("#timerText").textContent=fmtTime(t);
   $(".timer").classList.toggle("warn",q.secondsLeft!==null&&q.secondsLeft<=300);
 }
+var QUIZ_LIST_KEY="aula-ss-quiz-en-curso-v1",QUIZ_LEGACY_KEY="aula-ss-quiz-v1";
+function quizSavedList(){
+  var list=lsGet(QUIZ_LIST_KEY,null);
+  if(!Array.isArray(list))list=[];
+  list=list.filter(function(x){return x&&x.cfg&&Array.isArray(x.cfg.items)&&Array.isArray(x.answers)});
+  var legacy=lsGet(QUIZ_LEGACY_KEY,null);
+  if(legacy&&legacy.cfg&&Array.isArray(legacy.cfg.items)&&Array.isArray(legacy.answers)){
+    var ya=list.some(function(x){
+      return x.slug===legacy.slug&&x.cfg.title===legacy.cfg.title&&
+        x.cfg.items.length===legacy.cfg.items.length&&
+        JSON.stringify(x.answers)===JSON.stringify(legacy.answers)});
+    if(!ya){legacy.id=legacy.id||("legado-"+Date.now());list.unshift(legacy);
+      lsSet(QUIZ_LIST_KEY,list.slice(0,20))}
+  }
+  return list;
+}
 function saveQuizState(){
   var q=state.quiz;if(!q||q.recorded)return;
-  lsSet("aula-ss-quiz-v1",{slug:state.course.slug,mode:q.mode,idx:q.idx,answers:q.answers,
+  if(!q.savedId)q.savedId="q"+Date.now()+"-"+Math.floor(Math.random()*1e6);
+  var rec={id:q.savedId,slug:state.course.slug,mode:q.mode,idx:q.idx,answers:q.answers,
     flags:q.flags,revealed:q.revealed,secondsLeft:q.secondsLeft,elapsed:q.elapsed,
+    savedAt:Date.now(),
     cfg:{title:q.cfg.title,subtitle:q.cfg.subtitle,kind:q.cfg.kind,topic:q.cfg.topic,
       temaId:q.cfg.temaId,minutes:q.cfg.minutes,items:q.cfg.items,parts:q.cfg.parts||null,
       sesion:q.cfg.sesion||null,sesionExtra:!!q.cfg.sesionExtra,
-      simId:q.cfg.simId||null}});
+      simId:q.cfg.simId||null}};
+  var list=quizSavedList().filter(function(x){return x.id!==q.savedId});
+  list.unshift(rec);
+  lsSet(QUIZ_LIST_KEY,list.slice(0,20));
+  lsSet(QUIZ_LEGACY_KEY,rec);
 }
-function clearQuizState(){try{localStorage.removeItem("aula-ss-quiz-v1")}catch(e){}}
+function clearQuizState(id){
+  var qid=id||(state.quiz&&state.quiz.savedId);
+  var list=quizSavedList();
+  if(qid)list=list.filter(function(x){return x.id!==qid});
+  lsSet(QUIZ_LIST_KEY,list);
+  try{
+    var legacy=lsGet(QUIZ_LEGACY_KEY,null);
+    if(!qid||(legacy&&legacy.id===qid))localStorage.removeItem(QUIZ_LEGACY_KEY);
+  }catch(e){}
+}
 function renderRestore(){
   var el=$("#quizRestore");if(!el)return;
-  var saved=lsGet("aula-ss-quiz-v1",null);
-  if(!saved||saved.slug!==state.course.slug||state.quiz||
-     !Array.isArray(saved.answers)||!saved.cfg||!Array.isArray(saved.cfg.items)){
-    el.innerHTML="";return}
-  var answered=saved.answers.filter(function(a){return a!==null}).length;
-  el.innerHTML='<div class="card" style="margin-top:14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">'+
-    '<span style="flex:1;min-width:200px"><b>Tienes un test sin terminar</b><br>'+
-    '<span class="muted small">'+esc(saved.cfg.title)+" · "+answered+" de "+saved.cfg.items.length+
-    " contestadas. Se guardó solo en este aparato.</span></span>"+
-    '<button type="button" class="btn" id="restoreQuiz">Seguir donde iba</button>'+
-    '<button type="button" class="btn ghost" id="discardQuiz">Descartar</button></div>';
-  $("#restoreQuiz").addEventListener("click",function(){
-    state.quiz={cfg:saved.cfg,mode:saved.mode,idx:saved.idx,answers:saved.answers,
-      flags:saved.flags,revealed:saved.revealed,startedAt:Date.now(),
-      secondsLeft:saved.secondsLeft,elapsed:saved.elapsed||0,recorded:false,
-      mapOpen:false};
-    $("#testHome").hidden=true;$("#testMode").hidden=true;$("#examIntro").hidden=true;
-    $("#testResult").hidden=true;$("#testRun").hidden=false;
-    gotoTestView();renderQ();startTimer();
-  });
-  $("#discardQuiz").addEventListener("click",function(){clearQuizState();renderRestore()});
+  var list=quizSavedList().filter(function(x){
+    return x.slug===state.course.slug&&
+      !(state.quiz&&state.quiz.savedId===x.id)});
+  if(!list.length){el.innerHTML="";return}
+  el.innerHTML='<div class="card" style="margin-top:14px"><b>Test y simulacros a medias ('+
+    list.length+')</b><p class="muted small" style="margin:4px 0 10px">'+
+    'Guardados en este aparato. Pulsa Continuar para seguir donde ibas.</p>'+
+    list.map(function(saved,i){
+      var answered=saved.answers.filter(function(a){return a!==null}).length;
+      var tipo=saved.cfg.kind==="simulacro"?"Simulacro":"Test";
+      return '<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;'+
+        (i?'border-top:1px solid var(--line);padding-top:10px;margin-top:10px':'')+'">'+
+        '<span style="flex:1;min-width:200px"><b>'+esc(saved.cfg.title)+'</b><br>'+
+        '<span class="muted small">'+tipo+" · "+answered+" de "+saved.cfg.items.length+
+        " contestadas"+(saved.cfg.subtitle?" · "+esc(saved.cfg.subtitle):"")+"</span></span>"+
+        '<button type="button" class="btn" data-restore-quiz="'+esc(saved.id)+'">Continuar</button>'+
+        '<button type="button" class="btn ghost" data-discard-quiz="'+esc(saved.id)+'">Descartar</button></div>';
+    }).join("")+"</div>";
+  $$("#quizRestore [data-restore-quiz]").forEach(function(btn){
+    btn.addEventListener("click",function(){
+      var saved=quizSavedList().filter(function(x){return x.id===btn.dataset.restoreQuiz})[0];
+      if(!saved){renderRestore();return}
+      state.quiz={cfg:saved.cfg,mode:saved.mode,idx:saved.idx,answers:saved.answers,
+        flags:saved.flags,revealed:saved.revealed,startedAt:Date.now(),
+        secondsLeft:saved.secondsLeft,elapsed:saved.elapsed||0,recorded:false,
+        mapOpen:false,savedId:saved.id};
+      $("#testHome").hidden=true;$("#testMode").hidden=true;$("#examIntro").hidden=true;
+      $("#testResult").hidden=true;$("#testRun").hidden=false;
+      gotoTestView();renderQ();startTimer();
+    })});
+  $$("#quizRestore [data-discard-quiz]").forEach(function(btn){
+    btn.addEventListener("click",function(){
+      clearQuizState(btn.dataset.discardQuiz);renderRestore()})});
 }
+
 function partOf(cfg,idx){
   if(!cfg.parts)return null;
   for(var i=0;i<cfg.parts.length;i++)
@@ -3689,7 +3733,7 @@ function paraHTML(raw,highlights,sec,para){
       if(h.text&&plain.slice(a,b)!==h.text){var ix=plain.indexOf(h.text);
         if(ix>=0){a=ix;b=ix+h.text.length}}
       return{start:a,end:b,color:h.color,id:h.id};
-    }).filter(function(h){return h.end>h.start});
+    }).filter(function(h){return h.end>h.start&&plain.slice(h.start,h.end).trim()});
   var pts=new Set([0,plain.length]);
   pr.strong.forEach(function(r){pts.add(r[0]);pts.add(r[1])});
   hs.forEach(function(h){pts.add(h.start);pts.add(h.end)});
@@ -3710,7 +3754,7 @@ function paraHTML(raw,highlights,sec,para){
 /* ===== Herramienta de subrayado: lápiz, colores y rechazo de palma ===== */
 var HL_TOOL_KEY="aula-ss-hl-tool-v1";
 var HL_TOOL_ORDER=["rojo","rosa","azul","morado","verde","amarillo","naranja"];
-var HL_TOOL_NAMES={rojo:"Rojo, palabra pulsada",rosa:"Rosa, títulos",
+var HL_TOOL_NAMES={rojo:"Rojo",rosa:"Rosa, títulos",
   azul:"Azul, artículos y leyes",morado:"Morado, listas",
   verde:"Verde, palabra clave",amarillo:"Amarillo, arrastrar",naranja:"Naranja, plazos y cifras"};
 var hlToolState=null,hlPenActiveId=null,hlSuppressClickUntil=0;
@@ -3744,12 +3788,7 @@ function hlToolbarHTML(){
     '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 21-4.3-4.3a2.4 2.4 0 0 1 0-3.4l9.6-9.6a2.4 2.4 0 0 1 3.4 0l5.6 5.6a2.4 2.4 0 0 1 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg></button>'+
     '<button type="button" class="hl-help-btn" id="hlHelpBtn" aria-label="Cómo funciona el subrayado" aria-expanded="false">?</button>'+
     '</div>'+
-    '<div class="hl-help" id="hlHelp" hidden>Con el lápiz: toca una palabra o arrastra por encima del texto y se subraya palabra a palabra al pasar, como un subrayador de verdad; la goma borra igual, al pasar por encima. '+
-    'Con el dedo desplazas la página sin subrayar. En Auto: pulsar una palabra, rojo; '+
-    'arrastrar seguido, amarillo; artículo o ley, azul; título, rosa; lista, morado; '+
-    'palabra clave, verde; plazo o cifra, naranja. Pasar otra vez por un subrayado o '+
-    'pulsarlo lo borra. Si eliges un color en la barra, ese color manda hasta pulsar Auto.</div>'+
-    '</div>';
+    '<div class="hl-help" id="hlHelp" hidden>Sin toque: pulsar una palabra no subraya. Con el lápiz, arrastrar en vertical baja la página y arrastrar en horizontal subraya palabra a palabra al pasar, como un subrayador de verdad. En Auto: arrastrar, amarillo; artículo o ley, azul; título, rosa; lista, morado; palabra clave, verde; plazo o cifra, naranja. Para borrar: la goma arrastrando o pasar otra vez por encima del subrayado. Si eliges un color en la barra, ese color manda hasta pulsar Auto.</div>';
 }
 function hlPlaceToolbar(){
   var bar=$("#hlToolbar"),top=document.querySelector(".topbar");
@@ -3826,7 +3865,7 @@ function hlApplySegment(course,tema,pEl,a,b,opts){
     hlStoreSegment(course,tema,pEl,a,b,null);
     return true;
   }
-  var color=elegido||highlightColor(seg,pEl,{tap:!!opts.tap,drag:!!opts.drag,start:a});
+  var color=elegido||highlightColor(seg,pEl,{drag:!!opts.drag,start:a});
   hlStoreSegment(course,tema,pEl,a,b,color);
   return true;
 }
@@ -3874,9 +3913,13 @@ function hlStoreSegment(course,tema,pEl,a,b,color){
   var text=pEl.textContent,sec=+pEl.dataset.sec,para=+pEl.dataset.para;
   var over=hlOverlaps(course,tema,sec,para,a,b);
   var restos=[];
+  var recorta=function(r){
+    while(r.start<r.end&&/[\s,;:]/.test(text[r.start]))r.start++;
+    while(r.end>r.start&&/[\s,;:]/.test(text[r.end-1]))r.end--;
+    return r};
   over.forEach(function(h){
-    if(h.start<a)restos.push({start:h.start,end:Math.min(h.end,a),color:h.color});
-    if(h.end>b)restos.push({start:Math.max(h.start,b),end:h.end,color:h.color});
+    if(h.start<a)restos.push(recorta({start:h.start,end:Math.min(h.end,a),color:h.color}));
+    if(h.end>b)restos.push(recorta({start:Math.max(h.start,b),end:h.end,color:h.color}));
   });
   over.forEach(function(h){deleteHighlight(course,tema,h.id)});
   restos.filter(function(r){return r.end>r.start}).forEach(function(r){
@@ -3941,92 +3984,71 @@ function hlAttachPara(course,tema,pEl){
   }
   pEl.addEventListener("pointerdown",function(ev){
     var tool=hlTool();
-    if(ev.pointerType==="pen"){
-      var off=hlCaret(pEl,ev.clientX,ev.clientY);
-      if(off===null)return;
-      hlPenActiveId=ev.pointerId;
-      drag={id:ev.pointerId,startP:pEl,startOff:off,endP:pEl,endOff:off,
-        x:ev.clientX,y:ev.clientY,moved:false,lastX:ev.clientX,lastY:ev.clientY,
-        painted:false,changed:false,paintedKeys:{},genericIds:[]};
-      document.body.classList.add("hl-pen-active");
-      try{pEl.setPointerCapture(ev.pointerId)}catch(e){}
-      ev.preventDefault();
-      return;
-    }
     if(ev.pointerType==="touch"&&hlIsTablet()&&tool.pencil){
       /* Rechazo de palma y dedo solo para desplazar: no subrayar. */
       if(hlPenActiveId!==null)ev.preventDefault();
       return;
     }
+    if(ev.pointerType!=="pen"&&ev.pointerType!=="touch"&&ev.pointerType!=="mouse")return;
+    if(ev.pointerType==="mouse"&&ev.button!==0)return;
+    var off=hlCaret(pEl,ev.clientX,ev.clientY);
+    if(off===null)return;
+    /* Sin toque: solo se anota el arranque. Si el gesto va en vertical,
+       la página baja (touch-action:pan-y); si va en horizontal, subraya. */
+    drag={id:ev.pointerId,type:ev.pointerType,startP:pEl,startOff:off,
+      x:ev.clientX,y:ev.clientY,lastX:ev.clientX,lastY:ev.clientY,
+      mode:null,painted:false,changed:false,paintedKeys:{},genericIds:[]};
+    if(ev.pointerType==="pen")hlPenActiveId=ev.pointerId;
   });
   pEl.addEventListener("pointermove",function(ev){
-    if(!drag||ev.pointerId!==drag.id||ev.pointerType!=="pen")return;
+    if(!drag||ev.pointerId!==drag.id)return;
     var puntos=[ev];
     if(ev.getCoalescedEvents){
       var coalesced=ev.getCoalescedEvents();
       if(coalesced&&coalesced.length)puntos=coalesced;
     }
     puntos.forEach(function(pt){
-      if(Math.abs(pt.clientX-drag.x)+Math.abs(pt.clientY-drag.y)>6&&!drag.moved){
-        drag.moved=true;
-        /* Al empezar a arrastrar se pinta también la palabra de partida. */
+      if(!drag)return;
+      if(drag.mode===null){
+        var dx0=pt.clientX-drag.x,dy0=pt.clientY-drag.y;
+        if(Math.abs(dx0)<10&&Math.abs(dy0)<10)return;
+        if(drag.type!=="mouse"&&Math.abs(dy0)>Math.abs(dx0)*1.2){
+          /* Vertical: bajar la página, no subrayar. */
+          drag.mode="scroll";drag=null;hlPenActiveId=null;return;
+        }
+        drag.mode="paint";
+        document.body.classList.add("hl-pen-active");
+        try{pEl.setPointerCapture(ev.pointerId)}catch(e){}
         paintAt(drag.x,drag.y);
       }
-      if(drag.moved){
-        /* Interpola entre el punto anterior y este para no saltarse
-           palabras si el lápiz va rápido: pinta al pasar, palabra a palabra. */
+      if(drag.mode==="paint"){
         var dx=pt.clientX-drag.lastX,dy=pt.clientY-drag.lastY;
         var dist=Math.sqrt(dx*dx+dy*dy),pasos=Math.min(24,Math.max(1,Math.ceil(dist/10)));
         for(var i=1;i<=pasos;i++)
           paintAt(drag.lastX+dx*i/pasos,drag.lastY+dy*i/pasos);
-        var under=document.elementFromPoint(pt.clientX,pt.clientY);
-        var p2=under&&under.closest?under.closest(".reader-para"):null;
-        if(p2){var off=hlCaret(p2,pt.clientX,pt.clientY);
-          if(off!==null){drag.endP=p2;drag.endOff=off}}
       }
       drag.lastX=pt.clientX;drag.lastY=pt.clientY;
     });
-    ev.preventDefault();
+    if(drag&&drag.mode==="paint")ev.preventDefault();
   });
   function finish(ev,cancelled){
     if(!drag||ev.pointerId!==drag.id)return;
     var d=drag;drag=null;hlPenActiveId=null;
     document.body.classList.remove("hl-pen-active");
     hlSuppressClickUntil=Date.now()+700;
-    var tool=hlTool(),changed=false;
     if(d.painted){
-      /* Ya se pintó/borró en vivo al pasar: no se repite al soltar. */
-      changed=d.changed;
       var chip=$("#hlCount");
       if(chip)chip.textContent=highlightsFor(course,tema).length+" subrayados";
-    }else if(!d.moved&&!cancelled){
-      /* Toque de lápiz: palabra; sobre subrayado, Auto/goma quita y color cambia. */
-      var r=hlWordRange(d.startP.textContent,d.startOff);
-      if(r){
-        changed=hlApplySegment(course,tema,d.startP,r[0],r[1],{tap:true});
-      }
-      if(changed){
-        var y=window.scrollY||0;renderReader();window.scrollTo({top:y});
-      }
-    }else if(d.moved){
-      changed=hlApplyRange(course,tema,d.startP,d.startOff,d.endP,d.endOff);
-      if(changed){
-        var y2=window.scrollY||0;renderReader();window.scrollTo({top:y2});
-      }
     }
+    /* Toque sin arrastrar: no subraya ni borra. */
     var sel=window.getSelection();if(sel)sel.removeAllRanges();
-    ev.preventDefault();
+    if(d.mode==="paint")ev.preventDefault();
   }
   pEl.addEventListener("pointerup",function(ev){finish(ev,false)});
   pEl.addEventListener("pointercancel",function(ev){finish(ev,true)});
   pEl.addEventListener("click",function(ev){
-    if(Date.now()<hlSuppressClickUntil){ev.preventDefault();return}
-    var tool=hlTool();
-    /* En tablet con modo lápiz, el dedo (click táctil) no subraya. */
-    if(hlIsTablet()&&tool.pencil&&ev.detail!==0&&window.__hlLastPointerType==="touch"){
-      ev.preventDefault();return;
-    }
-    tapHighlight(course,tema,pEl,ev);
+    /* Sin toque para subrayar: el clic nunca pinta ni borra. */
+    if(Date.now()<hlSuppressClickUntil)ev.preventDefault();
   });
   pEl.addEventListener("pointerdown",function(ev){
     window.__hlLastPointerType=ev.pointerType;
@@ -4076,7 +4098,7 @@ function renderReader(){
     '<div class="reader-meta"><span class="chip">'+secs.length+" epígrafes</span>"+
     '<span class="chip">'+leidos.length+" leídos</span>"+
     '<span class="chip" id="hlCount">'+hl.length+" subrayados</span>"+
-    '<span class="chip">'+(hlIsTablet()?"Lápiz: arrastra por encima y subraya al pasar · Dedo: desplaza":"Toca una palabra para subrayarla; toca el subrayado para quitarlo")+'</span></div>'+
+    '<span class="chip">'+(hlIsTablet()?"Lápiz: vertical baja la página · horizontal subraya":"Arrastra en horizontal para subrayar; en vertical bajas la página")+'</span></div>'+
     '<div style="display:flex;gap:9px;flex-wrap:wrap;margin-top:13px">'+
     '<button type="button" class="btn ghost" id="fontDown" aria-label="Letra más pequeña">A−</button>'+
     '<button type="button" class="btn ghost" id="fontUp" aria-label="Letra más grande">A+</button>'+
@@ -4210,7 +4232,6 @@ function highlightColor(text,pEl,opts){
   if(/^(siempre|nunca|solo|sólo|excepto|obligatorio|obligatoria|obligatorios|obligatorias|prohibido|prohibida|deberá|deberán|podrá|podrán|únicamente|unicamente)$/i.test(t))
     return "verde";
   if(t.length>2&&t===t.toUpperCase()&&/[A-ZÁÉÍÓÚÑ]/.test(t))return "rosa";
-  if(opts.tap)return "rojo";
   return "amarillo";
 }
 function openPlantillas(temaId){
@@ -4500,7 +4521,7 @@ return{montar:montar,conteo:function(){return{banco:BANCO.length,supuestos:SUPUE
    un test/simulacro no se recarga: sale un botón discreto «Actualizar».
    En cada publicación hay que subir el marcador AULA_VERSION de abajo y
    el version.json junto a index.html con el mismo valor (fecha AAAAMMDDHHMM). */
-window.AULA_VERSION="202612271400";
+window.AULA_VERSION="202612271530";
 (function(){
   var comprobando=false;
   function enExamen(){
