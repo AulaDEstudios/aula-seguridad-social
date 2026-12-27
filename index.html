@@ -3364,7 +3364,9 @@ function alert0(msg){
 /* Test recomendado: 10 a mejorar + 15 de repaso = 25 */
 function recoConfig(){
   var c=state.course,v=progView(c),rec=recRows(c,v);
-  if(!rec.flojo)return null;
+  if(!rec.flojo){
+    rec.flojo=rec.rows[0];rec.repaso=rec.rows[1]||null;
+  }
   function poolDe(row){
     var t=temaById(c,row.temaId);
     return t.preguntas.concat(t.practicas||[]);
@@ -3401,12 +3403,13 @@ function openRecoSheet(){
   var c=state.course,v=progView(c),rec=recRows(c,v);
   state.reco=rec;
   if(!rec.flojo){
-    $("#sheetMejorarName").textContent="Aún sin datos suficientes";
-    $("#sheetMejorarMeta").textContent="Cuando un "+c.unidad+" llegue a 10 respuestas, aquí saldrá tu tema a mejorar.";
-    $("#sheetRepasoName").textContent="Repaso";
-    $("#sheetRepasoMeta").textContent="Y aquí, el que lleves más tiempo sin tocar.";
-    $("#startReco").disabled=true;
-    $("#sheetSub").textContent="El test recomendado se genera con tu registro de "+c.short+": 10 preguntas de donde más fallas + 15 de repaso.";
+    var r0=rec.rows[0],r1=rec.rows[1];
+    $("#sheetMejorarName").textContent=r0.label+" · "+r0.title;
+    $("#sheetMejorarMeta").textContent="Para empezar · 10 preguntas";
+    $("#sheetRepasoName").textContent=r1?r1.label+" · "+r1.title:"Repaso mezclado";
+    $("#sheetRepasoMeta").textContent="Para empezar · 15 preguntas";
+    $("#startReco").disabled=false;
+    $("#sheetSub").textContent="Aún sin registro suficiente: empezamos con los primeros temas. Con tus respuestas, el recomendado elegirá donde más fallas y lo que lleves sin tocar: 25 en total, 25 minutos.";
   }else{
     $("#startReco").disabled=false;
     $("#sheetMejorarName").textContent=rec.flojo.label+" · "+rec.flojo.title;
@@ -4424,16 +4427,16 @@ function init(){
   $("#modeFinal").addEventListener("click",function(){
     if(state.pending)startQuiz(state.pending,"final")});
   $("#cancelMode").addEventListener("click",goBack);
-  $("#prevQ").addEventListener("click",function(){goTo(state.quiz.idx-1)});
+  $("#prevQ").addEventListener("click",function(){if(state.quiz)goTo(state.quiz.idx-1)});
   $("#nextQ").addEventListener("click",function(){
-    var q=state.quiz;
+    var q=state.quiz;if(!q)return;
     if(q.idx>=q.cfg.items.length-1){
       if(q.mode==="instant")finishQuiz(false);else openDeliver();
     }else goTo(q.idx+1)});
   $("#flagQ").addEventListener("click",function(){
-    var q=state.quiz;q.flags[q.idx]=!q.flags[q.idx];saveQuizState();renderQ()});
+    var q=state.quiz;if(!q)return;q.flags[q.idx]=!q.flags[q.idx];saveQuizState();renderQ()});
   $("#mapToggle").addEventListener("click",function(){
-    state.quiz.mapOpen=!state.quiz.mapOpen;renderMap()});
+    if(!state.quiz)return;state.quiz.mapOpen=!state.quiz.mapOpen;renderMap()});
   $("#goBlankMap").addEventListener("click",function(){
     var i=firstBlank();if(i>=0)goTo(i,"pregunta")});
   $("#deliverExam").addEventListener("click",openDeliver);
@@ -4562,7 +4565,7 @@ return{montar:montar,conteo:function(){return{banco:BANCO.length,supuestos:SUPUE
    un test/simulacro no se recarga: sale un botón discreto «Actualizar».
    En cada publicación hay que subir el marcador AULA_VERSION de abajo y
    el version.json junto a index.html con el mismo valor (fecha AAAAMMDDHHMM). */
-window.AULA_VERSION="202612271705";
+window.AULA_VERSION="202612271715";
 (function(){
   var comprobando=false;
   function enExamen(){
