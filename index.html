@@ -1620,7 +1620,7 @@ function daysAgo(f){if(!f)return null;var a=new Date(today()+"T12:00:00"),b=new 
 function fechaCorta(iso){var d=new Date(iso);if(isNaN(d))return "";
   return d.toLocaleDateString("es-ES",{day:"numeric",month:"short",year:"numeric"})}
 function lsGet(k,def){try{var v=localStorage.getItem(k);return v?JSON.parse(v):def}catch(e){return def}}
-function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+function lsSet(k,v){if(window.__aulaBorrando)return;try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
 var __uidSeq=0,__uidLast=0;
 /* Id único y creciente por aparato: dos aparatos no generan el mismo id
    para sesiones, resultados, tiempo ni subrayados distintos. */
@@ -4533,7 +4533,7 @@ return{montar:montar,conteo:function(){return{banco:BANCO.length,supuestos:SUPUE
    un test/simulacro no se recarga: sale un botón discreto «Actualizar».
    En cada publicación hay que subir el marcador AULA_VERSION de abajo y
    el version.json junto a index.html con el mismo valor (fecha AAAAMMDDHHMM). */
-window.AULA_VERSION="202612271631";
+window.AULA_VERSION="202612271657";
 (function(){
   var comprobando=false;
   function enExamen(){
@@ -4708,8 +4708,14 @@ function datosPreservados(){var c=collect().datos,out={};Object.keys(c).forEach(
 function borrarProgreso(){
   if(resetting)return Promise.resolve(false);
   resetting=true;clearTimeout(uploadTimer);dirty=false;
+  try{window.__aulaBorrando=true;}catch(e){}
   var epoch=Date.now(),preservados=datosPreservados(),m=meta(),deleted=m.deleted||{};
-  var keys=[];for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(ownKey(k)&&k.indexOf("aula-sync-")!==0&&k!=="aula-ayuda-tickets")keys.push(k);}
+  var PROGRESO=["aula-ss-opo-v1-","aula-ss-subrayados-v1","aula-ss-quiz-en-curso-v1","aula-ss-quiz-v1"];
+  var keys=[];for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);
+    if(!k)continue;
+    var esProgreso=PROGRESO.some(function(p){return k===p||k.indexOf(p)===0&&p.slice(-1)==="-";});
+    if(esProgreso||(ownKey(k)&&k.indexOf("aula-sync-")!==0&&k.indexOf("ayuda-tickets")<0))keys.push(k);}
+  PROGRESO.forEach(function(p){if(p.slice(-1)!=="-"&&keys.indexOf(p)<0)keys.push(p);});
   keys.forEach(function(k){if(!(k in preservados)){deleted[k]=epoch;rawRemove.call(localStorage,k);}});
   Object.keys(preservados).forEach(function(k){rawSet.call(localStorage,k,preservados[k]);});
   try{rawRemove.call(localStorage,BACKUP_KEY);}catch(e){}
