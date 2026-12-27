@@ -923,6 +923,37 @@ body.hl-pencil-on .reader-para{-webkit-user-select:none;user-select:none;-webkit
   #deliverExam{bottom:8px}
   .home-head{margin:-12px -30px 0;padding:12px 30px 36px}
 }
+
+/* ===== Arreglos revisión Tafa 27/12 tarde ===== */
+.test-nav{position:sticky;bottom:calc(62px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  z-index:26;background:var(--bg);padding:6px 0 4px;margin-top:10px}
+.test-nav .test-actions{margin-top:0}
+.test-nav .test-actions .btn{padding:9px 14px}
+.test-nav #deliverExam{width:100%;margin-top:6px;padding:9px 14px}
+.final-score{padding:14px 16px}
+.final-score .big{font-size:2rem}
+.final-score p{margin-top:4px;font-size:.92rem}
+.final-score .btn{padding:8px 14px}
+.reader-title{cursor:pointer}
+@media (min-width:900px){
+  .test-nav{bottom:8px}
+}
+@media (min-width:700px) and (orientation:landscape) and (max-height:950px){
+  .qmeta{margin:4px 2px 3px;font-size:.8rem}
+  .qcard{margin-top:6px;padding:10px 14px}
+  .qcard h2{font-size:.98rem;line-height:1.3}
+  .opts{gap:5px;margin-top:8px}
+  .opt{padding:6px 10px;font-size:.92rem;line-height:1.3;gap:9px}
+  .opt .letter{width:24px;height:24px;font-size:.78rem}
+  .dots{margin-top:5px}
+  .feedback{margin-top:8px;padding:9px 12px}
+  .test-nav{display:flex;gap:8px;align-items:stretch;margin-top:6px;padding:4px 0}
+  .test-nav .test-actions{flex:1.6}
+  .test-nav .test-actions .btn{padding:7px 12px;font-size:.92rem}
+  .test-nav #deliverExam{flex:.8;width:auto;margin-top:0;padding:7px 12px;font-size:.92rem}
+  .final-score{padding:10px 14px}
+  .final-score .big{font-size:1.7rem}
+}
 </style>
 </head>
 <body>
@@ -1142,11 +1173,13 @@ body.hl-pencil-on .reader-para{-webkit-user-select:none;user-select:none;-webkit
         <div class="feedback" id="qFeedback" hidden aria-live="polite"></div>
       </div>
       <div class="dots" id="qDots" aria-hidden="true"></div>
-      <div class="test-actions">
-        <button type="button" class="btn ghost" id="prevQ">Anterior</button>
-        <button type="button" class="btn" id="nextQ">Siguiente</button>
+      <div class="test-nav">
+        <div class="test-actions">
+          <button type="button" class="btn ghost" id="prevQ">Anterior</button>
+          <button type="button" class="btn" id="nextQ">Siguiente</button>
+        </div>
+        <button type="button" class="btn ghost" id="deliverExam">Terminar test</button>
       </div>
-      <button type="button" class="btn ghost" id="deliverExam" style="width:100%;margin-top:10px">Terminar test</button>
     </div>
 
     <div class="deliver-overlay" id="deliverOverlay" hidden>
@@ -1165,10 +1198,10 @@ body.hl-pencil-on .reader-para{-webkit-user-select:none;user-select:none;-webkit
 
     <div id="testResult" hidden>
       <div class="page-head"><h1>Resultado</h1><p id="resultTitle"></p></div>
-      <div class="card final-score" style="margin-top:16px">
+      <div class="card final-score" style="margin-top:10px">
         <div class="big" id="finalScore">0/10</div>
         <p id="finalMsg"></p>
-        <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:18px">
+        <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:10px">
           <button type="button" class="btn" id="retryTest">Repetir test</button>
           <button type="button" class="btn ghost" id="backTemas">Volver a temas</button>
         </div>
@@ -1625,15 +1658,29 @@ function prep(qs){return qs.map(function(q){
    importación desde la app valen tal cual en las dos webs. */
 function ageEmpty(){return{sessions:[],results:[],marked:[],studyLog:[],guided:{state:null,specialDay:null,completedDates:[]},
   psicoSessions:[],psicoResults:[],psicoMarked:[],temarioProgress:[],highlights:[],nextId:1}}
-function loadAge(){var p=Object.assign(ageEmpty(),lsGet("opositatest-v1",{}));
-  p.guided=Object.assign({state:null,specialDay:null,completedDates:[]},p.guided||{});return p}
+function loadAge(){var raw=lsGet("opositatest-v1",{});
+  if(!raw||typeof raw!=="object"||Array.isArray(raw))raw={};
+  var p=Object.assign(ageEmpty(),raw);
+  ["sessions","results","marked","studyLog","psicoSessions","psicoResults",
+   "psicoMarked","temarioProgress","highlights"].forEach(function(k){
+     if(!Array.isArray(p[k]))p[k]=[]});
+  if(!p.guided||typeof p.guided!=="object"||Array.isArray(p.guided))p.guided={};
+  p.guided=Object.assign({state:null,specialDay:null,completedDates:[]},p.guided);
+  if(!Array.isArray(p.guided.completedDates))p.guided.completedDates=[];
+  return p}
 function saveAge(p){lsSet("opositatest-v1",p)}
 function opoEmpty(){return{answers:{},marked:{},sims:[],days:{},read:{},study:{},hist:[],sesiones:[],abandonados:0,
   guided:{state:null,specialDay:0,completedDates:[]}}}
-function loadOpo(slug){var p=Object.assign(opoEmpty(),lsGet("aula-ss-opo-v1-"+slug,{}));
+function loadOpo(slug){var raw=lsGet("aula-ss-opo-v1-"+slug,{});
+  if(!raw||typeof raw!=="object"||Array.isArray(raw))raw={};
+  var p=Object.assign(opoEmpty(),raw);
   if(!Array.isArray(p.hist))p.hist=[];if(!Array.isArray(p.sesiones))p.sesiones=[];
-  if(!p.study||typeof p.study!=="object")p.study={};
-  p.guided=Object.assign({state:null,specialDay:0,completedDates:[]},p.guided||{});
+  if(!Array.isArray(p.sims))p.sims=[];
+  ["answers","marked","days","read","study"].forEach(function(k){
+    if(!p[k]||typeof p[k]!=="object"||Array.isArray(p[k]))p[k]={}});
+  if(!p.guided||typeof p.guided!=="object"||Array.isArray(p.guided))p.guided={};
+  p.guided=Object.assign({state:null,specialDay:0,completedDates:[]},p.guided);
+  if(!Array.isArray(p.guided.completedDates))p.guided.completedDates=[];
   if(slug==="ordenanzas"&&!p.migratedOrdenanzas){p=migrateOrdenanzas(p);saveOpo(slug,p)}
   return p}
 function saveOpo(slug,p){lsSet("aula-ss-opo-v1-"+slug,p)}
@@ -1679,8 +1726,9 @@ function progView(course){
   }
   if(course.slug==="age"){
     var p=loadAge(),sessById={};
-    p.sessions.forEach(function(s){sessById[s.id]=s});
+    p.sessions.forEach(function(s){if(s&&typeof s==="object")sessById[s.id]=s});
     p.results.forEach(function(r){
+      if(!r||typeof r!=="object")return;
       if(String(r.topic||"").indexOf("ordenanzas")===0)return;
       var s=sessById[r.sessionId],d=s?String(s.createdAt).slice(0,10):today();
       v.total++;if(r.correct)v.ok++;else v.bad++;
@@ -1689,11 +1737,11 @@ function progView(course){
       if(m&&+m[1]>=1&&+m[1]<=28)addHist(d,"Tema "+m[1],r.correct);
       else if(r.topic==="psicotecnicos")addHist(d,"Psicotécnicas",r.correct);
     });
-    p.psicoResults.forEach(function(r){v.total++;if(r.correct)v.ok++;else v.bad++});
-    p.studyLog.forEach(function(e){var d=String(e.createdAt).slice(0,10);
+    p.psicoResults.forEach(function(r){if(!r)return;v.total++;if(r.correct)v.ok++;else v.bad++});
+    p.studyLog.forEach(function(e){if(!e)return;var d=String(e.createdAt||"").slice(0,10);
       v.study[d]=(v.study[d]||0)+(e.seconds||0)});
-    p.temarioProgress.forEach(function(t){v.read["T"+t.tema]=t.readSections||[]});
-    p.marked.forEach(function(m){v.marked[m.num]=true});
+    p.temarioProgress.forEach(function(t){if(t)v.read["T"+t.tema]=Array.isArray(t.readSections)?t.readSections:[]});
+    p.marked.forEach(function(m){if(m)v.marked[m.num]=true});
     v.sesiones=p.sessions.filter(function(s){return s.mode!=="ordenanzas"}).map(function(s){
       return{date:String(s.createdAt).slice(0,10),title:sessionTitle(s),ok:s.correct,
         total:s.total,blank:s.blank||0,mode:s.mode,
@@ -1863,13 +1911,25 @@ function updateVolverVisibility(){
   $$(".volver-bar").forEach(function(bar){
     var view=bar.dataset.volverView;
     var esInicio=view==="inicio"||(view==="curso"&&!document.getElementById("view-inicio"));
-    bar.hidden=esInicio&&!navStack.length;
+    /* Si la subpantalla ya trae su propio botón de vuelta, el inyectado sobra. */
+    var propio=false;
+    if(view==="perfil")propio=true;
+    if(view==="test"){
+      var tm=$("#testMode"),tr=$("#testRun"),tres=$("#testResult");
+      propio=(tm&&!tm.hidden)||(tr&&!tr.hidden)||(tres&&!tres.hidden);
+    }
+    if(view==="temario"){
+      var rd=$("#temaReader"),pl=$("#temaPlantillas");
+      propio=(rd&&!rd.hidden)||(pl&&!pl.hidden);
+    }
+    bar.hidden=propio||(esInicio&&!navStack.length);
   });
 }
 function injectVolver(){
   $$(".view").forEach(function(sec){
     var view=sec.id.replace("view-","");
     if(view==="inicio")return;
+    if(sec.querySelector("#backCursos"))return; /* el curso ya trae el suyo */
     if(sec.querySelector(":scope > .volver-bar"))return;
     var bar=document.createElement("div");
     bar.className="volver-bar";bar.dataset.volverView=view;
@@ -1937,11 +1997,17 @@ function goto(view){
   $$(".nav button[data-view]").forEach(function(b){
     b.classList.toggle("on",b.dataset.view===view)});
   window.scrollTo({top:0});
+  try{
   if(view==="curso")renderCurso();
   if(view==="test")renderTestHome();
   if(view==="simulacros")renderSimulacros();
   if(view==="temario")renderTemario();
   if(view==="estadisticas")renderStats();
+  }catch(e){
+    /* Reintento limpio del curso: nunca dejar solo el test rápido. */
+    if(view==="curso"){try{renderCurso()}catch(e2){}}
+  }
+  updateVolverVisibility();
 }
 function updateNavCurso(){
   var nav=$(".nav");
@@ -1997,9 +2063,14 @@ function readPct(course,v){
   return total?Math.round(leidos/total*100):0;
 }
 function renderCurso(){
-  var c=state.course;if(!c)return;
-  renderInicio();
-  var v=progView(c),rec=recRows(c,v);
+  var c=state.course;if(!c){if(document.getElementById("view-inicio"))goto("inicio");return}
+  try{renderInicio()}catch(e){}
+  var v,rec;
+  try{v=progView(c);rec=recRows(c,v)}catch(e){
+    v={ok:0,bad:0,total:0,byTema:{},hist:[],days:{},study:{},sims:[],sesiones:[],
+      marked:{},read:{},due:[],abandonados:0,lastResults:[],racha:0};
+    rec={rows:[],conDatos:[],mejorar:[],mejores:[],olvides:[],flojo:null,repaso:null};
+  }
   var pct=v.total?Math.round(v.ok/v.total*100):0;
   var rp=readPct(c,v);
   $("#cursoDetail").innerHTML=
@@ -2016,15 +2087,20 @@ function renderCurso(){
     "</div></section>"+
     '<div id="tuDia"></div>'+
     '<div id="quizRestore"></div>';
-  renderTuDia(c,v,rec);
-  renderRestore();
+  try{renderTuDia(c,v,rec)}catch(e){
+    var td=$("#tuDia");if(td)td.innerHTML='<section class="tu-dia"><div class="td-card">'+
+      '<p style="margin:0">Tu día no se pudo cargar con los datos guardados. '+
+      'El resto del curso sigue disponible.</p></div></section>';
+  }
+  try{renderRestore()}catch(e){}
   /* Test recomendado */
   state.reco=rec;
   $("#repasoTitle").textContent="Dónde fallas en "+c.short;
-  renderSysCards(c,rec);
+  try{renderSysCards(c,rec)}catch(e){}
   $("#resultadosTitle").textContent="Últimos resultados · "+c.short;
-  renderResultados(v);
-  renderCursoInfo(c);
+  try{renderResultados(v)}catch(e){}
+  try{renderCursoInfo(c)}catch(e){}
+  updateVolverVisibility();
 }
 function renderResultados(v){
   var el=$("#lastResults");
@@ -2144,10 +2220,22 @@ function guidedState(course){
     g.block=firstPending;changed=true;
   }
   if(!g.date){g.date=today();changed=true}
-  if(!isFinite(g.base)||g.base<0){g.base=0;changed=true}
-  if(!isFinite(g.logged)||g.logged<0){g.logged=0;changed=true}
-  if(!isFinite(g.extra)||g.extra<0){g.extra=0;changed=true}
-  if(g.startedAt&&!isFinite(g.startedAt)){g.startedAt=null;changed=true}
+  ["base","logged","extra"].forEach(function(k){
+    var n=Number(g[k]);if(!isFinite(n)||n<0)n=0;
+    if(g[k]!==n){g[k]=n;changed=true}});
+  if(g.startedAt!==null&&g.startedAt!==undefined){
+    var st=Number(g.startedAt);
+    if(!isFinite(st)||st<=0){g.startedAt=null;changed=true}
+    else if(st>Date.now()){g.startedAt=Date.now();changed=true}
+    else if(g.startedAt!==st){g.startedAt=st;changed=true}
+  }
+  var bloqueActual=blocks[g.block];
+  if(bloqueActual&&bloqueActual.key==="descanso"){
+    var topeDescanso=bloqueActual.minutes*60;
+    if(g.base>topeDescanso){g.base=topeDescanso;changed=true}
+    if(g.logged>topeDescanso){g.logged=topeDescanso;changed=true}
+    if(g.extra){g.extra=0;changed=true}
+  }
   if(!g.actions||typeof g.actions!=="object"){g.actions={};changed=true}
   if(changed){try{saveGuided(course,g)}catch(e){}}
   return g;
@@ -2204,9 +2292,17 @@ function startGuidedBlock(course){
     }
   }
   if(block.key==="descanso"){
+    if(descansoRestante(course,g)<=0){
+      var ng2=advanceGuided(course,true);
+      if(ng2){startGuidedBlock(course);return}
+      goto("curso");return;
+    }
+    state.sesionOpen=true;
     goto("curso");
     var panel=$("#tdBloques");
     if(panel&&panel.scrollIntoView)panel.scrollIntoView({behavior:"smooth",block:"start"});
+    var seguir=$("#tdDescansoSeguir");
+    if(seguir&&seguir.focus)try{seguir.focus()}catch(e){}
     return;
   }
   var acc=bloqueAccion(course,block,tema,g,g.block);
@@ -2254,10 +2350,20 @@ function saveGuided(course,g){
   }else{var q=loadOpo(course.slug);q.guided.state=g;saveOpo(course.slug,q)}
 }
 function guidedElapsed(course,g){
-  var blocks=guidedBlocks(course,g.kind);
-  var cap=((blocks[g.block]?blocks[g.block].minutes:0)+(g.extra||0))*60+1800;
-  var el=(g.base||0)+(g.startedAt? (Date.now()-g.startedAt)/1000:0);
+  var blocks=guidedBlocks(course,g.kind),bloque=blocks[g.block];
+  var minutos=bloque?bloque.minutes:0;
+  /* El descanso dura 10 minutos: nunca marca 19 ni sigue contando. */
+  var cap=bloque&&bloque.key==="descanso"?minutos*60
+    :(minutos+(g.extra||0))*60+1800;
+  var el=(Number(g.base)||0)+(g.startedAt?
+    Math.max(0,(Date.now()-Number(g.startedAt))/1000):0);
   return Math.max(0,Math.min(cap,el));
+}
+function descansoRestante(course,g){
+  var blocks=guidedBlocks(course,g.kind),bloque=blocks[g.block];
+  if(!bloque||bloque.key!=="descanso")return 0;
+  return Math.max(0,Math.min(bloque.minutes*60,
+    bloque.minutes*60-Math.floor(guidedElapsed(course,g))));
 }
 function flushGuided(course){
   var g=guidedState(course);if(!g||!g.startedAt)return g;
@@ -2354,7 +2460,7 @@ function renderTuDia(course,v,rec){
       startedAt:Date.now(),logged:0,done:blocks.map(function(){return false}),
       skipped:blocks.map(function(){return false}),actions:{},extra:0};
       saveGuided(course,g);}
-    startGuidedBlock(course);
+    try{startGuidedBlock(course)}catch(e){state.sesionOpen=true;renderCurso()}
   });
   bindBloques(course,g,blocks,tema);
 }
@@ -2386,7 +2492,7 @@ function renderBloques(course,g,blocks,tema){
       (actual&&g.startedAt?" · en curso, "+fmtTime(guidedElapsed(course,g)):"")+"</span></span>"+
       estado+"</div>"}).join("")+"</div>";
   if(g&&blocks[g.block]&&blocks[g.block].key==="descanso"){
-    var restante=Math.max(0,blocks[g.block].minutes*60-Math.floor(guidedElapsed(course,g)));
+    var restante=descansoRestante(course,g);
     var siguiente=blocks[g.block+1];
     html+='<div class="card" style="margin-top:14px;text-align:center;padding:20px 16px">'+
       '<p class="td-label" style="margin:0">Bloque '+(g.block+1)+' · Descanso</p>'+
@@ -2430,7 +2536,9 @@ function bindBloques(course,g,blocks,tema){
   function advance(done,entrar){
     var ng=advanceGuided(course,done);
     state.sesionOpen=true;
-    if(ng&&entrar){startGuidedBlock(course);return}
+    if(ng&&entrar){
+      try{startGuidedBlock(course);return}catch(e){renderCurso();return}
+    }
     renderCurso();
     var panel=$("#tdBloques");
     if(panel&&panel.scrollIntoView)panel.scrollIntoView({behavior:"smooth",block:"start"});
@@ -2444,7 +2552,10 @@ function bindBloques(course,g,blocks,tema){
       var el=$("#tdDescansoTime");
       if(!el){clearInterval(window.__tdDescansoTimer);return}
       var gg=guidedState(course);if(!gg){clearInterval(window.__tdDescansoTimer);return}
-      var rest=Math.max(0,blocks[gg.block].minutes*60-Math.floor(guidedElapsed(course,gg)));
+      var bl=guidedBlocks(course,gg.kind);
+      if(!bl[gg.block]||bl[gg.block].key!=="descanso"){
+        clearInterval(window.__tdDescansoTimer);return}
+      var rest=descansoRestante(course,gg);
       el.textContent=fmtTime(rest);
       if(rest<=0)clearInterval(window.__tdDescansoTimer);
     },1000);
@@ -2490,7 +2601,7 @@ function askMode(cfg){
   $("#testHome").hidden=true;$("#examIntro").hidden=true;$("#testRun").hidden=true;
   $("#testResult").hidden=true;$("#testMode").hidden=false;
   $("#modeTitle").textContent=cfg.title+" · "+cfg.items.length+" preguntas";
-  gotoTestView();
+  gotoTestView();updateVolverVisibility();
 }
 function gotoTestView(){
   state.view="test";
@@ -2508,7 +2619,7 @@ function startQuiz(cfg,mode){
     recorded:false,mapOpen:false};
   $("#testHome").hidden=true;$("#testMode").hidden=true;$("#examIntro").hidden=true;
   $("#testResult").hidden=true;$("#testRun").hidden=false;
-  gotoTestView();saveQuizState();renderQ();startTimer();
+  gotoTestView();updateVolverVisibility();saveQuizState();renderQ();startTimer();
 }
 var timerId=null;
 function startTimer(){
@@ -2543,7 +2654,9 @@ function clearQuizState(){try{localStorage.removeItem("aula-ss-quiz-v1")}catch(e
 function renderRestore(){
   var el=$("#quizRestore");if(!el)return;
   var saved=lsGet("aula-ss-quiz-v1",null);
-  if(!saved||saved.slug!==state.course.slug||state.quiz){el.innerHTML="";return}
+  if(!saved||saved.slug!==state.course.slug||state.quiz||
+     !Array.isArray(saved.answers)||!saved.cfg||!Array.isArray(saved.cfg.items)){
+    el.innerHTML="";return}
   var answered=saved.answers.filter(function(a){return a!==null}).length;
   el.innerHTML='<div class="card" style="margin-top:14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">'+
     '<span style="flex:1;min-width:200px"><b>Tienes un test sin terminar</b><br>'+
@@ -2750,6 +2863,7 @@ function finishQuiz(auto){
   try{markSesionSeen(course,cfg)}catch(e){}
   try{renderResult(cfg,q,partsRes,ageRes,auto)}catch(e){}
   $("#testRun").hidden=true;$("#testResult").hidden=false;
+  updateVolverVisibility();
   window.scrollTo({top:0});
 }
 function recordQuiz(course,cfg,answers,seconds,partsRes,ageRes){
@@ -3563,8 +3677,9 @@ function deleteHighlight(course,tema,id){
   all[key]=(all[key]||[]).filter(function(h){return h.id!==id});
   lsSet("aula-ss-subrayados-v1",all);
 }
-var HL_COLORS={amarillo:"rgba(250,204,21,.45)",rosa:"rgba(244,114,182,.38)",
-  azul:"rgba(96,165,250,.38)",verde:"rgba(74,222,128,.4)",naranja:"rgba(251,146,60,.42)",
+var HL_COLORS={rojo:"rgba(248,113,113,.45)",amarillo:"rgba(250,204,21,.45)",
+  rosa:"rgba(244,114,182,.38)",azul:"rgba(96,165,250,.38)",
+  verde:"rgba(74,222,128,.4)",naranja:"rgba(251,146,60,.42)",
   morado:"rgba(192,132,252,.4)"};
 function paraHTML(raw,highlights,sec,para){
   var pr=plainRich(raw),plain=pr.plain;
@@ -3594,9 +3709,10 @@ function paraHTML(raw,highlights,sec,para){
 
 /* ===== Herramienta de subrayado: lápiz, colores y rechazo de palma ===== */
 var HL_TOOL_KEY="aula-ss-hl-tool-v1";
-var HL_TOOL_ORDER=["rosa","azul","morado","verde","amarillo","naranja"];
-var HL_TOOL_NAMES={rosa:"Rosa, títulos",azul:"Azul, artículos y leyes",morado:"Morado, listas",
-  verde:"Verde, frase clave",amarillo:"Amarillo, palabra a retener",naranja:"Naranja, plazos y cifras"};
+var HL_TOOL_ORDER=["rojo","rosa","azul","morado","verde","amarillo","naranja"];
+var HL_TOOL_NAMES={rojo:"Rojo, palabra pulsada",rosa:"Rosa, títulos",
+  azul:"Azul, artículos y leyes",morado:"Morado, listas",
+  verde:"Verde, palabra clave",amarillo:"Amarillo, arrastrar",naranja:"Naranja, plazos y cifras"};
 var hlToolState=null,hlPenActiveId=null,hlSuppressClickUntil=0;
 function hlTool(){
   if(hlToolState)return hlToolState;
@@ -3629,9 +3745,10 @@ function hlToolbarHTML(){
     '<button type="button" class="hl-help-btn" id="hlHelpBtn" aria-label="Cómo funciona el subrayado" aria-expanded="false">?</button>'+
     '</div>'+
     '<div class="hl-help" id="hlHelp" hidden>Con el lápiz: toca una palabra o arrastra por encima del texto y se subraya palabra a palabra al pasar, como un subrayador de verdad; la goma borra igual, al pasar por encima. '+
-    'Con el dedo desplazas la página sin subrayar. Auto elige el color: rosa títulos, azul artículos y leyes, '+
-    'morado listas, verde frase clave, amarillo palabra a retener y naranja plazos y cifras. '+
-    'Si eliges un color, se queda fijo hasta que pulses Auto. Con la goma, toca o arrastra sobre un subrayado para quitarlo.</div>'+
+    'Con el dedo desplazas la página sin subrayar. En Auto: pulsar una palabra, rojo; '+
+    'arrastrar seguido, amarillo; artículo o ley, azul; título, rosa; lista, morado; '+
+    'palabra clave, verde; plazo o cifra, naranja. Pasar otra vez por un subrayado o '+
+    'pulsarlo lo borra. Si eliges un color en la barra, ese color manda hasta pulsar Auto.</div>'+
     '</div>';
 }
 function hlPlaceToolbar(){
@@ -3692,18 +3809,25 @@ function hlOverlaps(course,tema,sec,para,a,b){
   return highlightsFor(course,tema).filter(function(h){
     return h.section===sec&&h.para===para&&h.start<b&&a<h.end});
 }
-function hlApplySegment(course,tema,pEl,a,b){
+function hlApplySegment(course,tema,pEl,a,b,opts){
+  opts=opts||{};
   var text=pEl.textContent,sec=+pEl.dataset.sec,para=+pEl.dataset.para,tool=hlTool();
   var seg=text.slice(a,b);if(!seg.trim())return false;
   var over=hlOverlaps(course,tema,sec,para,a,b);
   if(tool.mode==="erase"){
-    over.forEach(function(h){deleteHighlight(course,tema,h.id)});
-    return over.length>0;
+    if(!over.length)return false;
+    hlStoreSegment(course,tema,pEl,a,b,null);
+    return true;
   }
-  /* El subrayado nuevo sustituye a los que pisa en ese tramo. */
-  over.forEach(function(h){deleteHighlight(course,tema,h.id)});
-  var color=tool.mode==="color"&&tool.color?tool.color:highlightColor(seg,pEl);
-  saveHighlight(course,tema,{section:sec,para:para,start:a,end:b,text:seg,color:color});
+  var elegido=tool.mode==="color"&&tool.color?tool.color:null;
+  /* Repasar o pulsar lo ya subrayado lo borra; si hay color elegido
+     distinto, ese color manda y recolorea. */
+  if(over.length&&!(elegido&&over.some(function(h){return h.color!==elegido}))){
+    hlStoreSegment(course,tema,pEl,a,b,null);
+    return true;
+  }
+  var color=elegido||highlightColor(seg,pEl,{tap:!!opts.tap,drag:!!opts.drag,start:a});
+  hlStoreSegment(course,tema,pEl,a,b,color);
   return true;
 }
 function hlApplyRange(course,tema,startP,startOff,endP,endOff){
@@ -3714,14 +3838,17 @@ function hlApplyRange(course,tema,startP,startOff,endP,endOff){
   if(backwards){var tp=startP;startP=endP;endP=tp;
     var to=startOff;startOff=endOff;endOff=to;
     var ti=i1;i1=i2;i2=ti}
-  var changed=false;
+  var changed=false,drag={paintedKeys:{},genericIds:[]};
   for(var i=i1;i<=i2;i++){
     var p=paras[i],len=p.textContent.length;
     var a=i===i1?startOff:0,b=i===i2?endOff:len;
-    var r=(i1===i2)?hlExpandRange(p.textContent,a,b):[a,b];
-    if(i!==i1){var w=hlWordRange(p.textContent,0);if(w)r[0]=0}
-    if(i!==i2)r[1]=len;
-    if(r[1]>r[0]&&hlApplySegment(course,tema,p,r[0],r[1]))changed=true;
+    var r=hlExpandRange(p.textContent,a,b);
+    var re=/[\p{L}\p{N}]+/gu,m;
+    while((m=re.exec(p.textContent))!==null){
+      var wa=m.index,wb=m.index+m[0].length;
+      if(wb<=r[0]||wa>=r[1])continue;
+      if(hlPaintWord(course,tema,p,[wa,wb],drag))changed=true;
+    }
   }
   return changed;
 }
@@ -3734,7 +3861,8 @@ function hlUpdateColor(course,tema,id,color){
 }
 function hlRepaintPara(course,tema,pEl){
   var sec=+pEl.dataset.sec,para=+pEl.dataset.para;
-  var raw=tema.desarrollo&&tema.desarrollo[sec]?tema.desarrollo[sec].p[para]:null;
+  var raw=tema.desarrollo&&tema.desarrollo[sec]
+    ?(para<0?tema.desarrollo[sec].t:tema.desarrollo[sec].p[para]):null;
   if(raw==null)return;
   pEl.innerHTML=paraHTML(raw,highlightsFor(course,tema),sec,para);
   var chip=$("#hlCount");
@@ -3773,28 +3901,25 @@ function hlLiveRange(text,word){
 function hlPaintWord(course,tema,pEl,word,drag){
   var text=pEl.textContent,sec=+pEl.dataset.sec,para=+pEl.dataset.para,tool=hlTool();
   var r=hlLiveRange(text,word),a=r[0],b=r[1];
+  var over=hlOverlaps(course,tema,sec,para,word[0],word[1]);
   if(tool.mode==="erase"){
-    if(!hlOverlaps(course,tema,sec,para,word[0],word[1]).length)return false;
+    if(!over.length)return false;
+    hlStoreSegment(course,tema,pEl,a,b,null);
+    hlRepaintPara(course,tema,pEl);
+    return true;
+  }
+  var elegido=tool.mode==="color"&&tool.color?tool.color:null;
+  if(over.length&&!(elegido&&over.some(function(h){return h.color!==elegido}))){
+    /* Segunda pasada por encima: borra ese tramo. */
     hlStoreSegment(course,tema,pEl,a,b,null);
     hlRepaintPara(course,tema,pEl);
     return true;
   }
   var seg=text.slice(word[0],word[1]);
-  var color=tool.mode==="color"&&tool.color?tool.color:highlightColor(seg,pEl);
-  var generico=tool.mode==="auto"&&(color==="amarillo"||color==="verde");
-  if(generico&&drag){
-    drag.genericIds=drag.genericIds||[];
-    if(drag.genericIds.length>=1){
-      /* Frase de 2+ palabras en Auto: verde, recoloreando lo ya pintado. */
-      drag.genericIds.forEach(function(id){hlUpdateColor(course,tema,id,"verde")});
-      color="verde";
-    }
-  }
-  var ya=hlOverlaps(course,tema,sec,para,a,b).some(function(h){
-    return h.start<=a&&h.end>=b&&h.color===color});
+  var color=elegido||highlightColor(seg,pEl,{drag:true,start:word[0]});
+  var ya=over.some(function(h){return h.start<=a&&h.end>=b&&h.color===color});
   if(ya)return false;
-  var saved=hlStoreSegment(course,tema,pEl,a,b,color);
-  if(generico&&drag&&saved)drag.genericIds.push(saved.id);
+  hlStoreSegment(course,tema,pEl,a,b,color);
   hlRepaintPara(course,tema,pEl);
   return true;
 }
@@ -3876,12 +4001,9 @@ function hlAttachPara(course,tema,pEl){
       if(chip)chip.textContent=highlightsFor(course,tema).length+" subrayados";
     }else if(!d.moved&&!cancelled){
       /* Toque de lápiz: palabra; sobre subrayado, Auto/goma quita y color cambia. */
-      var mark=ev.target&&ev.target.closest?ev.target.closest("mark.hl"):null;
       var r=hlWordRange(d.startP.textContent,d.startOff);
-      if(mark&&tool.mode!=="color"){
-        deleteHighlight(course,tema,Number(mark.dataset.hl));changed=true;
-      }else if(r){
-        changed=hlApplySegment(course,tema,d.startP,r[0],r[1]);
+      if(r){
+        changed=hlApplySegment(course,tema,d.startP,r[0],r[1],{tap:true});
       }
       if(changed){
         var y=window.scrollY||0;renderReader();window.scrollTo({top:y});
@@ -3919,6 +4041,7 @@ function openReader(temaId){
   $("#temarioHome").hidden=true;$("#temaPlantillas").hidden=true;
   var el=$("#temaReader");el.hidden=false;
   renderReader();
+  updateVolverVisibility();
   window.scrollTo({top:0});
 }
 function gotoSilent(view){
@@ -3945,7 +4068,7 @@ function renderReader(){
       '<button type="button" class="btn" data-sesion-leido>He terminado de leer · Ir al '+(sesionNext?esc(sesionNext.title.toLowerCase()):"siguiente bloque")+"</button></div>"
     :"";
   $("#temaReader").innerHTML=
-    '<button type="button" class="btn ghost" id="readerVolver" style="padding:9px 14px;margin-right:8px">← Volver</button>'+
+
     '<button type="button" class="btn ghost" id="readerBack" style="padding:9px 14px">← Temario de '+esc(c.short)+"</button>"+hlToolbarHTML()+
     sesionBanner+
     '<div class="reader-head"><p class="eyebrow" style="margin:0">'+esc(t.label)+" · "+esc(t.bloque||"")+"</p>"+
@@ -3967,7 +4090,8 @@ function renderReader(){
     secs.map(function(s,i){
       return '<article class="card reader-sec" id="sec-'+i+'">'+
         '<p class="sec-num">Epígrafe '+(i+1)+" de "+secs.length+"</p>"+
-        "<h2>"+esc(s.t)+"</h2>"+
+        '<h2 class="reader-para reader-title" data-sec="'+i+'" data-para="-1">'+
+        paraHTML(s.t,hl,i,-1)+"</h2>"+
         s.p.map(function(p,pi){
           return '<p class="reader-para" data-sec="'+i+'" data-para="'+pi+'">'+
             paraHTML(p,hl,i,pi)+"</p>"}).join("")+
@@ -3988,7 +4112,6 @@ function renderReader(){
       if(panel&&panel.scrollIntoView)panel.scrollIntoView({behavior:"smooth",block:"start"});
     })});
   $("#readerBack").addEventListener("click",function(){navPush();renderTemario();updateVolverVisibility()});
-  var rv=$("#readerVolver");if(rv)rv.addEventListener("click",goBack);
   $("#readerPlantillas").addEventListener("click",function(){openPlantillas(t.id)});
   $("#readerTest").addEventListener("click",function(){askMode(temaTest(c,t))});
   $("#fontDown").addEventListener("click",function(){
@@ -4020,9 +4143,7 @@ function toggleRead(course,tema,idx){
   q.read[tema.id]=arr;saveOpo(course.slug,q);
 }
 function tapHighlight(course,tema,pEl,ev){
-  var mark=ev.target.closest?ev.target.closest("mark.hl"):null;
   var tool=hlTool();
-  if(mark&&tool.mode!=="color"){deleteHighlight(course,tema,Number(mark.dataset.hl));renderReader();return}
   var sel=window.getSelection();
   var range=null,text="";
   if(sel&&!sel.isCollapsed&&sel.rangeCount){
@@ -4047,31 +4168,49 @@ function tapHighlight(course,tema,pEl,ev){
     text=s.slice(a,b);
   }
   if(!text.trim())return;
-  /* offsets sobre el texto plano del párrafo */
   var pre=document.createRange();
   pre.selectNodeContents(pEl);pre.setEnd(range.startContainer,range.startOffset);
   var start=pre.toString().length;
   var sec=+pEl.dataset.sec,para=+pEl.dataset.para;
-  if(tool.mode==="erase"){
-    hlOverlaps(course,tema,sec,para,start,start+text.length)
-      .forEach(function(h){deleteHighlight(course,tema,h.id)});
-    if(sel)sel.removeAllRanges();renderReader();return;
+  var palabras=text.trim().split(/\s+/).filter(Boolean).length;
+  if(palabras<=1){
+    hlApplySegment(course,tema,pEl,start,start+text.length,{tap:true});
+  }else if(tool.mode==="erase"){
+    hlStoreSegment(course,tema,pEl,start,start+text.length,null);
+  }else{
+    /* Selección seguida = arrastrar: palabra a palabra. */
+    var re=/[\p{L}\p{N}]+/gu,m,drag={paintedKeys:{},genericIds:[]};
+    var full=pEl.textContent;
+    while((m=re.exec(full))!==null){
+      var wa=m.index,wb=m.index+m[0].length;
+      if(wb<=start||wa>=start+text.length)continue;
+      hlPaintWord(course,tema,pEl,[wa,wb],drag);
+    }
   }
-  hlOverlaps(course,tema,sec,para,start,start+text.length)
-    .forEach(function(h){deleteHighlight(course,tema,h.id)});
-  var color=tool.mode==="color"&&tool.color?tool.color:highlightColor(text,pEl);
-  saveHighlight(course,tema,{section:sec,para:para,start:start,end:start+text.length,
-    text:text,color:color});
   if(sel)sel.removeAllRanges();
   renderReader();
 }
-function highlightColor(text,pEl){
+function highlightColor(text,pEl,opts){
+  opts=opts||{};
   var t=String(text||"").trim();
-  if(/\d/.test(t)||/(plazo|días|meses|años|%|euros|€)/i.test(t))return "naranja";
-  if(/^(ley|real decreto|lo|rdl|rd|arts?\.|artículo|constitución|trebep|lpac|lrjsp)/i.test(t))return "azul";
-  if(pEl&&/^\s*[-•]/.test(pEl.textContent))return "morado";
+  var low=t.toLowerCase();
+  var full=pEl?pEl.textContent:"";
+  var start=typeof opts.start==="number"?opts.start:full.indexOf(t);
+  if(start<0)start=0;
+  var antes=full.slice(Math.max(0,start-32),start).toLowerCase();
+  var esTitulo=pEl&&(pEl.classList.contains("reader-title")||+pEl.dataset.para<0);
+  if(esTitulo)return "rosa";
+  if(/^\s*[-\u2022]/.test(full)||/^\s*\d+[.)]\s/.test(full))return "morado";
+  if(/^(ley|real decreto|decreto|lo|rdl|rd|arts?\.?|artículo|articulo|constitución|constitucion|trebep|lpac|lrjsp|boe)$/i.test(t)||
+     /(artículo|articulo|art\.|ley|real decreto|decreto-ley|decreto legislativo)\s*$/.test(antes))
+    return "azul";
+  if(/\d/.test(t)||/%|€/.test(t)||
+     /^(plazo|plazos|día|días|dia|dias|mes|meses|año|años|ano|anos|semana|semanas|hora|horas|minuto|minutos|euro|euros)$/i.test(t))
+    return "naranja";
+  if(/^(siempre|nunca|solo|sólo|excepto|obligatorio|obligatoria|obligatorios|obligatorias|prohibido|prohibida|deberá|deberán|podrá|podrán|únicamente|unicamente)$/i.test(t))
+    return "verde";
   if(t.length>2&&t===t.toUpperCase()&&/[A-ZÁÉÍÓÚÑ]/.test(t))return "rosa";
-  if(t.split(/\s+/).filter(Boolean).length>=2)return "verde";
+  if(opts.tap)return "rojo";
   return "amarillo";
 }
 function openPlantillas(temaId){
@@ -4081,7 +4220,7 @@ function openPlantillas(temaId){
   $("#temarioHome").hidden=true;$("#temaReader").hidden=true;
   var el=$("#temaPlantillas");el.hidden=false;
   var n=laminasDe(c,t);
-  var html='<button type="button" class="btn ghost" id="plantVolver" style="padding:9px 14px;margin-right:8px">← Volver</button>'+
+  var html=
     '<button type="button" class="btn ghost" id="plantBack" style="padding:9px 14px">← Temario de '+esc(c.short)+"</button>"+
     '<div class="reader-head"><p class="eyebrow" style="margin:0">Plantillas · '+esc(t.label)+"</p>"+
     '<h1 style="font-size:1.5rem;margin-top:5px">'+esc(t.title)+"</h1>"+
@@ -4117,7 +4256,6 @@ function openPlantillas(temaId){
   }
   el.innerHTML=html;
   $("#plantBack").addEventListener("click",function(){navPush();renderTemario();updateVolverVisibility()});
-  var pv=$("#plantVolver");if(pv)pv.addEventListener("click",goBack);
   $("#plantLeer").addEventListener("click",function(){openReader(t.id)});
   $("#plantTest").addEventListener("click",function(){askMode(temaTest(c,t))});
   $$("#temaPlantillas [data-zoom]").forEach(function(b){
@@ -4127,6 +4265,7 @@ function openPlantillas(temaId){
       $("#zoomCaption").textContent=t.label+" · Lámina "+(i+1)+" de "+n+" · "+t.title;
       $("#zoomOverlay").hidden=false;
     })});
+  updateVolverVisibility();
   window.scrollTo({top:0});
 }
 
@@ -4222,7 +4361,6 @@ function init(){
     if(state.pending)startQuiz(state.pending,"instant")});
   $("#modeFinal").addEventListener("click",function(){
     if(state.pending)startQuiz(state.pending,"final")});
-  $("#cancelMode").textContent="← Volver";
   $("#cancelMode").addEventListener("click",goBack);
   $("#prevQ").addEventListener("click",function(){goTo(state.quiz.idx-1)});
   $("#nextQ").addEventListener("click",function(){
@@ -4362,7 +4500,7 @@ return{montar:montar,conteo:function(){return{banco:BANCO.length,supuestos:SUPUE
    un test/simulacro no se recarga: sale un botón discreto «Actualizar».
    En cada publicación hay que subir el marcador AULA_VERSION de abajo y
    el version.json junto a index.html con el mismo valor (fecha AAAAMMDDHHMM). */
-window.AULA_VERSION="202612271300";
+window.AULA_VERSION="202612271400";
 (function(){
   var comprobando=false;
   function enExamen(){
