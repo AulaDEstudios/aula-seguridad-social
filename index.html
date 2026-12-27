@@ -2036,10 +2036,7 @@ function goto(view){
       else if(view==="estadisticas")renderStats();
     }catch(e2){}
   }
-  if(view==="temario"){
-    var lista=$("#temarioList");
-    if(lista&&!lista.children.length){try{renderTemario()}catch(e){}}
-  }
+  if(view==="temario"){temarioVigilar()}
   updateVolverVisibility();
 }
 function updateNavCurso(){
@@ -3698,6 +3695,61 @@ function startSim(id){
 }
 
 /* ================= Temario: leer, subrayar, plantillas ================= */
+/* ===== Vigilante del temario: nunca una pantalla vacía =====
+   Si Safari restaura la página con la subvista lector/plantillas visible
+   pero sin contenido, o la lista no se pintó, se reconstruye la lista. */
+function temarioRoto(){
+  var sec=$("#view-temario");
+  if(!sec||!sec.classList.contains("on"))return false;
+  var home=$("#temarioHome"),reader=$("#temaReader"),plant=$("#temaPlantillas");
+  if(reader&&!reader.hidden)return !reader.querySelector(".reader-head");
+  if(plant&&!plant.hidden)return !plant.querySelector(".reader-head");
+  if(!home||home.hidden)return true;
+  var lista=$("#temarioList");
+  var c=state.course;
+  if(!lista||!lista.children.length)return true;
+  if(c&&c.temas&&lista.children.length<c.temas.length)return true;
+  return false;
+}
+function temarioRescate(){
+  try{
+    var reader=$("#temaReader"),plant=$("#temaPlantillas");
+    if(reader){reader.hidden=true;reader.innerHTML=""}
+    if(plant){plant.hidden=true;plant.innerHTML=""}
+    renderTemario();
+  }catch(e){
+    try{temarioListaReserva()}catch(e2){}
+  }
+  try{updateVolverVisibility()}catch(e){}
+}
+function temarioListaReserva(){
+  var c=state.course||COURSES[0];if(!c)return;
+  state.course=c;
+  $("#temarioHome").hidden=false;
+  $("#temaReader").hidden=true;$("#temaPlantillas").hidden=true;
+  $("#temarioList").innerHTML=c.temas.map(function(t){
+    return '<details class="tema-det"><summary><span style="flex:1;min-width:0">'+
+      esc(t.label)+" · "+esc(t.title)+"</span></summary>"+
+      '<div class="body"><div class="tema-actions">'+
+      '<button type="button" class="btn" data-leer="'+t.id+'">Leer temario</button>'+
+      '<button type="button" class="btn ghost" data-plantillas="'+t.id+'">Plantillas</button>'+
+      '<button type="button" class="btn ghost" data-test-tema="'+t.id+'">Test del '+c.unidad+"</button>"+
+      "</div></div></details>";
+  }).join("");
+  $$("#temarioList [data-leer]").forEach(function(b){
+    b.addEventListener("click",function(){openReader(b.dataset.leer)})});
+  $$("#temarioList [data-plantillas]").forEach(function(b){
+    b.addEventListener("click",function(){openPlantillas(b.dataset.plantillas)})});
+  $$("#temarioList [data-test-tema]").forEach(function(b){
+    b.addEventListener("click",function(){askMode(temaTest(c,temaById(c,b.dataset.testTema)))})});
+}
+function temarioVigilar(){
+  if(temarioRoto())temarioRescate();
+}
+window.addEventListener("pageshow",function(){setTimeout(temarioVigilar,60)});
+document.addEventListener("visibilitychange",function(){
+  if(document.visibilityState==="visible")setTimeout(temarioVigilar,60)});
+setInterval(temarioVigilar,1500);
 function renderTemario(){
   var c=state.course||COURSES[0];if(!c)return;
   state.course=c;
@@ -3711,6 +3763,7 @@ function renderTemario(){
       '<button type="button" class="btn" onclick="location.reload()">Recargar</button></div>';
     return;
   }
+  try{
   $("#temarioList").innerHTML=c.temas.map(function(t){
     var secs=t.desarrollo?t.desarrollo.length:0;
     var leidos=Math.min(secs,Array.isArray(v.read[t.id])?v.read[t.id].length:0);
@@ -3734,6 +3787,7 @@ function renderTemario(){
     b.addEventListener("click",function(){openPlantillas(b.dataset.plantillas)})});
   $$("#temarioList [data-test-tema]").forEach(function(b){
     b.addEventListener("click",function(){askMode(temaTest(c,temaById(c,b.dataset.testTema)))})});
+  }catch(e){temarioListaReserva()}
 }
 function laminasDe(course,tema){
   if(course.slug==="age")return tema.laminas||0;
@@ -4121,7 +4175,9 @@ function openReader(temaId){
   gotoSilent("temario");
   $("#temarioHome").hidden=true;$("#temaPlantillas").hidden=true;
   var el=$("#temaReader");el.hidden=false;
-  try{renderReader()}catch(e){renderTemario();updateVolverVisibility();return}
+  try{renderReader();
+    if(!el.querySelector(".reader-head"))throw new Error("lector vacio");
+  }catch(e){temarioRescate();return}
   updateVolverVisibility();
   window.scrollTo({top:0});
 }
@@ -4346,6 +4402,7 @@ function openPlantillas(temaId){
       $("#zoomCaption").textContent=t.label+" · Lámina "+(i+1)+" de "+n+" · "+t.title;
       $("#zoomOverlay").hidden=false;
     })});
+  if(!el.querySelector(".reader-head")){temarioRescate();return}
   updateVolverVisibility();
   window.scrollTo({top:0});
 }
@@ -4581,7 +4638,7 @@ return{montar:montar,conteo:function(){return{banco:BANCO.length,supuestos:SUPUE
    un test/simulacro no se recarga: sale un botón discreto «Actualizar».
    En cada publicación hay que subir el marcador AULA_VERSION de abajo y
    el version.json junto a index.html con el mismo valor (fecha AAAAMMDDHHMM). */
-window.AULA_VERSION="202612272155";
+window.AULA_VERSION="202612272305";
 (function(){
   var comprobando=false;
   function enExamen(){
@@ -4617,7 +4674,7 @@ window.AULA_VERSION="202612272155";
         try{ya=sessionStorage.getItem("aula-autoupdate-to")||""}catch(e){}
         var intentos=0;
         try{intentos=Number(sessionStorage.getItem("aula-autoupdate-n-"+nueva)||0)}catch(e){}
-        if(enExamen()||intentos>=3){botonActualizar(nueva);return}
+        if(enExamen()){botonActualizar(nueva);return}
         try{sessionStorage.setItem("aula-autoupdate-n-"+nueva,String(intentos+1))}catch(e){}
         recargar(nueva);
       })
