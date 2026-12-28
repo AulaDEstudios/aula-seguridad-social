@@ -2241,7 +2241,7 @@ function guidedState(course){
      Repara sesiones viejas que saltaban el descanso o iban a otro tema. */
   var firstPending=-1;
   for(var i=0;i<blocks.length;i++)if(!done[i]&&!skipped[i]){firstPending=i;break}
-  if(firstPending<0)return null; /* sesión ya completa o cerrada */
+  if(firstPending<0){try{completeGuided(course)}catch(e){}return null} /* completa: se cierra y se registra */
   if(g.block!==firstPending){
     /* Si el tiempo guardado era de otro bloque, no se arrastra al nuevo. */
     if(typeof g.block==="number"&&g.block>=0&&g.block<blocks.length&&(done[g.block]||skipped[g.block])){
@@ -2284,6 +2284,7 @@ function guidedMatches(course,tag){
   return g;
 }
 function completeGuided(course){
+  state.sesionOpen=false;
   if(course.slug==="age"){var p=loadAge();
     var dates=p.guided.completedDates||[];
     if(dates.indexOf(today())<0)dates.push(today());
@@ -2371,13 +2372,18 @@ function sesionTestConfig(course,tema,extra,excludeItems){
   return cfg;
 }
 function saveGuided(course,g){
+  if(g)g.updatedAt=Date.now();
   if(course.slug==="age"){var p=loadAge();
+    if(!g)p.guided.closedAt=Date.now();
     p.guided.state=g?JSON.stringify({v:1,date:g.date,kind:g.kind,temaId:g.temaId,
       tema:Number(String(g.temaId).replace("T","")),block:g.block,base:g.base,
       startedAt:g.startedAt,logged:g.logged,done:g.done,skipped:g.skipped,
-      actions:g.actions||{},extra:g.extra||0}):null;
+      actions:g.actions||{},extra:g.extra||0,updatedAt:g.updatedAt}):null;
     saveAge(p);
-  }else{var q=loadOpo(course.slug);q.guided.state=g;saveOpo(course.slug,q)}
+  }else{var q=loadOpo(course.slug);if(!g)q.guided.closedAt=Date.now();
+    q.guided.state=g;saveOpo(course.slug,q)}
+  if(!g){state.sesionOpen=false;
+    try{if(window.__aulaSubirAhora)window.__aulaSubirAhora()}catch(e){}}
 }
 function guidedElapsed(course,g){
   var blocks=guidedBlocks(course,g.kind),bloque=blocks[g.block];
@@ -2401,7 +2407,7 @@ function flushGuided(course){
   if(diff>=1){
     var blocks=guidedBlocks(course,g.kind);
     if(blocks[g.block]&&blocks[g.block].key!=="descanso")
-      logStudy(course,diff,g.date||today());
+      logStudy(course,diff,today());
     g.logged=el;saveGuided(course,g);
   }
   return g;
@@ -2565,7 +2571,7 @@ function bindBloques(course,g,blocks,tema){
     })});
   function advance(done,entrar){
     var ng=advanceGuided(course,done);
-    state.sesionOpen=true;
+    state.sesionOpen=!!ng;
     if(ng&&entrar){
       try{startGuidedBlock(course);return}catch(e){renderCurso();return}
     }
@@ -2600,7 +2606,7 @@ function bindBloques(course,g,blocks,tema){
   if(doneB)doneB.addEventListener("click",function(){advance(true)});
   if(skipB)skipB.addEventListener("click",function(){advance(false)});
   if(endB)endB.addEventListener("click",function(){
-    flushGuided(course);saveGuided(course,null);renderCurso()});
+    flushGuided(course);saveGuided(course,null);state.sesionOpen=false;renderCurso()});
 }
 /* Tiempo de estudio mientras estás dentro de la oposición */
 var studyTick={last:null,course:null,acc:0};
@@ -4245,7 +4251,7 @@ function renderReader(){
     "</div>";
   $$("#temaReader [data-sesion-leido]").forEach(function(b){
     b.addEventListener("click",function(){
-      advanceGuided(c,true);state.sesionOpen=true;goto("curso");
+      state.sesionOpen=!!advanceGuided(c,true);goto("curso");
       var panel=$("#tdBloques");
       if(panel&&panel.scrollIntoView)panel.scrollIntoView({behavior:"smooth",block:"start"});
     })});
@@ -4638,7 +4644,7 @@ return{montar:montar,conteo:function(){return{banco:BANCO.length,supuestos:SUPUE
    un test/simulacro no se recarga: sale un botón discreto «Actualizar».
    En cada publicación hay que subir el marcador AULA_VERSION de abajo y
    el version.json junto a index.html con el mismo valor (fecha AAAAMMDDHHMM). */
-window.AULA_VERSION="202612272305";
+window.AULA_VERSION="202612280210";
 (function(){
   var comprobando=false;
   function enExamen(){
@@ -4754,10 +4760,28 @@ function syncApodo(){if(!user)return;var dn=user.displayName?String(user.display
 function parse(v){try{return JSON.parse(v)}catch(e){return undefined}}
 function isObj(v){return v&&typeof v==="object"&&!Array.isArray(v)}
 function identity(v){if(isObj(v)){var id=v.id||v.qid||v.preguntaId||v.temaId||v.fecha||v.at||v.ts;if(id!==undefined){var extra="";if(v.createdAt!==undefined)extra+=":"+v.createdAt;if(v.sessionId!==undefined)extra+=":s"+v.sessionId;if(v.questionNum!==undefined)extra+=":q"+v.questionNum;if(v.correct!==undefined)extra+=":c"+v.correct;if(v.seconds!==undefined)extra+=":t"+v.seconds;if(v.section!==undefined)extra+=":"+v.section+"."+v.para+"."+v.start+"-"+v.end;return "id:"+String(id)+extra+(v.tema!==undefined?":"+v.tema:"");}}return "json:"+JSON.stringify(v);}
+function guidedStateObj(v){if(!v)return null;if(typeof v==="string"){try{return JSON.parse(v)}catch(e){return null}}return isObj(v)?v:null}
 function mergeVal(a,b,path,preferB){
   if(JSON.stringify(a)===JSON.stringify(b))return a;
+  if(Array.isArray(a)&&Array.isArray(b)&&/\.(done|skipped)$/.test(path)){
+    var len=Math.max(a.length,b.length),res=[];
+    for(var i=0;i<len;i++)res.push(!!(a[i]||b[i]));
+    return res;}
   if(isObj(a)&&isObj(b)){var out={},keys={};Object.keys(a).forEach(function(k){keys[k]=1});Object.keys(b).forEach(function(k){keys[k]=1});
-    Object.keys(keys).forEach(function(k){out[k]=(k in a&&k in b)?mergeVal(a[k],b[k],path+"."+k,preferB):(k in a?a[k]:b[k]);});return out;}
+    Object.keys(keys).forEach(function(k){out[k]=(k in a&&k in b)?mergeVal(a[k],b[k],path+"."+k,preferB):(k in a?a[k]:b[k]);});
+    if(/\.guided$/.test(path)){
+      var sa=guidedStateObj(a.state),sb=guidedStateObj(b.state);
+      var closed=Math.max(a.closedAt||0,b.closedAt||0);
+      var chosen=null;
+      if(sa&&sb){var da=(sa.done||[]).filter(Boolean).length+(sa.skipped||[]).filter(Boolean).length;
+        var db2=(sb.done||[]).filter(Boolean).length+(sb.skipped||[]).filter(Boolean).length;
+        chosen=da!==db2?(da>db2?a.state:b.state):((sa.updatedAt||0)>=(sb.updatedAt||0)?a.state:b.state);}
+      else chosen=sa?a.state:(sb?b.state:null);
+      var cs=guidedStateObj(chosen);
+      if(closed&&(!cs||closed>=(cs.updatedAt||0)))out.state=null;else out.state=chosen;
+      if(closed)out.closedAt=closed;
+    }
+    return out;}
   if(Array.isArray(a)&&Array.isArray(b)){var map={},order=[];
     a.concat(b).forEach(function(v){var id=identity(v);if(!(id in map)){map[id]=v;order.push(id);}else if(isObj(map[id])&&isObj(v)){map[id]=mergeVal(map[id],v,path,preferB);}});
     return order.map(function(id){return map[id]});}
@@ -4835,6 +4859,7 @@ function borrarProgreso(){
 var uploadTimer=null;
 /* Sin sincronización frecuente: los cambios se guardan al instante en este
    aparato y solo se suben al cerrar/ocultar o al pulsar «Sincronizar ahora». */
+window.__aulaSubirAhora=function(){if(user&&db&&initialDone&&!resetting)upload(true)};
 function scheduleUpload(){if(user&&initialDone&&!resetting&&!syncing)setStatus("Sin sincronizar \u00b7 cambios guardados en este aparato");}
 function downloadAndMerge(){
   if(!user||!db||syncing||!cuentaPermitida(user))return Promise.resolve(false);
