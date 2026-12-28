@@ -1870,6 +1870,7 @@ var state={course:null,view:"curso",filtro:"todos",quiz:null,pending:null,
   temaSel:null,statsSlug:null,metaOpen:false,sesionOpen:false,reco:null};
 var perfil=Object.assign({nombre:"Opositor/a",inicial:"O",color:"#2f6fd0",colorName:"azul",
   notif:[true,true,true,false]},lsGet("aula-ss-perfil-v1",{}));
+if(!Array.isArray(perfil.notif))perfil.notif=[true,true,true,false];
 if(!perfil||typeof perfil!=="object"||Array.isArray(perfil))perfil={};
 if(!Array.isArray(perfil.notif))perfil.notif=[true,true,true,false];
 ["nombre","inicial","color","colorName"].forEach(function(k){
@@ -3800,24 +3801,37 @@ function startSim(id){
 /* ===== Vigilante del temario: nunca una pantalla vacía =====
    Si Safari restaura la página con la subvista lector/plantillas visible
    pero sin contenido, o la lista no se pintó, se reconstruye la lista. */
+function temarioVisible(el){
+  /* Visible de verdad: sin hidden en el ni en sus padres hasta la seccion
+     y sin display:none/visibility:hidden calculado. El texto en el DOM
+     no basta: la captura de Tafa 28/12/2026 08:08 era solo el boton. */
+  if(!el)return false;
+  for(var n=el;n&&n.id!=="view-temario";n=n.parentElement){
+    if(n.hidden)return false;
+    try{
+      var cs=window.getComputedStyle(n);
+      if(cs&&(cs.display==="none"||cs.visibility==="hidden"))return false;
+    }catch(e){}
+  }
+  return true;
+}
 function temarioRoto(){
   var sec=$("#view-temario");
   if(!sec||!sec.classList.contains("on"))return false;
   var home=$("#temarioHome"),reader=$("#temaReader"),plant=$("#temaPlantillas");
-  /* Lector visible sin cabecera, sin epígrafes o casi sin texto = roto,
-     aunque quede el botón de vuelta (captura de Tafa 28/12/2026). */
   if(reader&&!reader.hidden)
-    return !reader.querySelector(".reader-head")||
-      !reader.querySelector(".reader-sec")||
+    return !temarioVisible(reader.querySelector(".reader-head"))||
+      !temarioVisible(reader.querySelector(".reader-sec"))||
       (reader.textContent||"").trim().length<200;
   if(plant&&!plant.hidden)
-    return !plant.querySelector(".reader-head")||
+    return !temarioVisible(plant.querySelector(".reader-head"))||
       (plant.textContent||"").trim().length<120;
-  if(!home||home.hidden)return true;
+  if(!home||home.hidden||!temarioVisible(home))return true;
   var lista=$("#temarioList");
   var c=state.course;
   if(!lista||!lista.children.length)return true;
   if(c&&c.temas&&lista.children.length<c.temas.length)return true;
+  if(!temarioVisible(lista.children[0]))return true;
   if((lista.textContent||"").trim().length<50)return true;
   return false;
 }
@@ -4767,13 +4781,14 @@ return{montar:montar,conteo:function(){return{banco:BANCO.length,supuestos:SUPUE
    un test/simulacro no se recarga: sale un botón discreto «Actualizar».
    En cada publicación hay que subir el marcador AULA_VERSION de abajo y
    el version.json junto a index.html con el mismo valor (fecha AAAAMMDDHHMM). */
-window.AULA_VERSION="202612280830";
+window.AULA_VERSION="202612280850";
 (function(){
   var comprobando=false;
   function enExamen(){
     try{
       var run=document.querySelector("#testRun");
-      return !!(window.state&&state.quiz&&run&&!run.hidden);
+      var vt=document.querySelector("#view-test");
+      return !!(window.state&&state.quiz&&run&&!run.hidden&&vt&&vt.classList.contains("on"));
     }catch(e){return false}
   }
   function botonActualizar(version){
@@ -5248,31 +5263,51 @@ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",
 <!-- aula-firebase-sync:fin -->
 <script data-aula-temario-rescate="1">
 /* Rescate independiente del temario: aunque el script principal falle
-   antes de registrar su vigilante, si Temario está en pantalla y vacío
-   (solo el botón de vuelta, lista sin pintar o lector sin epígrafes)
-   se reconstruye solo en menos de 2 s, sin tocar nada. */
+   antes de registrar su vigilante, si Temario esta en pantalla y vacio
+   (solo el boton de vuelta, lista sin pintar, lector sin epigrafes o
+   contenido en el DOM pero invisible) se reconstruye solo en menos de
+   2 s, sin tocar nada. Al cargar nunca se restaura una subvista
+   lector/plantillas vacia: Temario siempre pinta la lista primero.
+   Captura de Tafa 28/12/2026 08:08, movil: boton y pie, sin lista. */
 (function(){
+  function visible(el){
+    if(!el)return false;
+    for(var n=el;n&&n.id!=="view-temario";n=n.parentElement){
+      if(n.hidden)return false;
+      try{
+        var cs=window.getComputedStyle(n);
+        if(cs&&(cs.display==="none"||cs.visibility==="hidden"))return false;
+      }catch(e){}
+    }
+    return true;
+  }
+  function subvistaRota(){
+    var reader=document.querySelector("#temaReader"),
+        plant=document.querySelector("#temaPlantillas");
+    if(reader&&!reader.hidden)
+      return !visible(reader.querySelector(".reader-head"))||
+        !visible(reader.querySelector(".reader-sec"))||
+        (reader.textContent||"").trim().length<200;
+    if(plant&&!plant.hidden)
+      return !visible(plant.querySelector(".reader-head"))||
+        (plant.textContent||"").trim().length<120;
+    return false;
+  }
   function roto(){
     var sec=document.querySelector("#view-temario");
     if(!sec||!sec.classList.contains("on"))return false;
     var home=document.querySelector("#temarioHome"),
-        reader=document.querySelector("#temaReader"),
-        plant=document.querySelector("#temaPlantillas"),
         lista=document.querySelector("#temarioList");
-    if(reader&&!reader.hidden)
-      return !reader.querySelector(".reader-head")||
-        !reader.querySelector(".reader-sec")||
-        (reader.textContent||"").trim().length<200;
-    if(plant&&!plant.hidden)
-      return !plant.querySelector(".reader-head")||
-        (plant.textContent||"").trim().length<120;
-    if(!home||home.hidden)return true;
+    if(subvistaRota())return true;
+    var reader=document.querySelector("#temaReader"),
+        plant=document.querySelector("#temaPlantillas");
+    if((reader&&!reader.hidden)||(plant&&!plant.hidden))return false;
+    if(!home||home.hidden||!visible(home))return true;
     if(!lista||!lista.children.length)return true;
+    if(!visible(lista.children[0]))return true;
     return (lista.textContent||"").trim().length<50;
   }
   function emergencia(){
-    /* Último recurso si el script principal no vive: lista legible
-       desde AULA_DATA, sin depender de ninguna función suya. */
     try{
       var data=window.AULA_DATA||{},slug=null;
       try{slug=localStorage.getItem("aula-age-oposicion-seleccionada")}catch(e){}
@@ -5282,8 +5317,8 @@ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",
           reader=document.querySelector("#temaReader"),
           plant=document.querySelector("#temaPlantillas"),
           lista=document.querySelector("#temarioList");
-      if(reader)reader.hidden=true;
-      if(plant)plant.hidden=true;
+      if(reader){reader.hidden=true;reader.innerHTML=""}
+      if(plant){plant.hidden=true;plant.innerHTML=""}
       if(home)home.hidden=false;
       if(!lista)return;
       lista.innerHTML=c.temas.map(function(t){
@@ -5308,13 +5343,35 @@ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",
     }catch(e){}
     emergencia();
   }
+  function sanearAlCargar(){
+    /* Nunca restaurar subvista vacia: si lector/plantillas estan
+       visibles pero rotos, se limpian solo ellos (sin tocar progreso,
+       subrayados ni cuentas) y Temario queda en su lista. */
+    if(!subvistaRota())return;
+    var reader=document.querySelector("#temaReader"),
+        plant=document.querySelector("#temaPlantillas"),
+        home=document.querySelector("#temarioHome");
+    if(reader){reader.hidden=true;reader.innerHTML=""}
+    if(plant){plant.hidden=true;plant.innerHTML=""}
+    if(home)home.hidden=false;
+    vigilar();
+  }
   setInterval(vigilar,1000);
-  window.addEventListener("pageshow",function(){setTimeout(vigilar,60)});
+  window.addEventListener("pageshow",function(){
+    setTimeout(sanearAlCargar,60);setTimeout(vigilar,120)});
   document.addEventListener("visibilitychange",function(){
-    if(document.visibilityState==="visible")setTimeout(vigilar,60)});
+    if(document.visibilityState==="visible"){
+      setTimeout(sanearAlCargar,60);setTimeout(vigilar,120)}});
+  document.addEventListener("click",function(e){
+    var b=e.target&&e.target.closest&&
+      e.target.closest('.nav button[data-view="temario"]');
+    if(b){setTimeout(sanearAlCargar,80);setTimeout(vigilar,200);
+      setTimeout(vigilar,600)}
+  },true);
   if(document.readyState==="loading")
-    document.addEventListener("DOMContentLoaded",function(){setTimeout(vigilar,60)});
-  else setTimeout(vigilar,60);
+    document.addEventListener("DOMContentLoaded",function(){
+      setTimeout(sanearAlCargar,60);setTimeout(vigilar,120)});
+  else{setTimeout(sanearAlCargar,60);setTimeout(vigilar,120)}
 })();
 </script>
 </body>
