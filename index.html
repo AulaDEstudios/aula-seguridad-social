@@ -3804,13 +3804,21 @@ function temarioRoto(){
   var sec=$("#view-temario");
   if(!sec||!sec.classList.contains("on"))return false;
   var home=$("#temarioHome"),reader=$("#temaReader"),plant=$("#temaPlantillas");
-  if(reader&&!reader.hidden)return !reader.querySelector(".reader-head");
-  if(plant&&!plant.hidden)return !plant.querySelector(".reader-head");
+  /* Lector visible sin cabecera, sin epígrafes o casi sin texto = roto,
+     aunque quede el botón de vuelta (captura de Tafa 28/12/2026). */
+  if(reader&&!reader.hidden)
+    return !reader.querySelector(".reader-head")||
+      !reader.querySelector(".reader-sec")||
+      (reader.textContent||"").trim().length<200;
+  if(plant&&!plant.hidden)
+    return !plant.querySelector(".reader-head")||
+      (plant.textContent||"").trim().length<120;
   if(!home||home.hidden)return true;
   var lista=$("#temarioList");
   var c=state.course;
   if(!lista||!lista.children.length)return true;
   if(c&&c.temas&&lista.children.length<c.temas.length)return true;
+  if((lista.textContent||"").trim().length<50)return true;
   return false;
 }
 function temarioRescate(){
@@ -3851,7 +3859,7 @@ function temarioVigilar(){
 window.addEventListener("pageshow",function(){setTimeout(temarioVigilar,60)});
 document.addEventListener("visibilitychange",function(){
   if(document.visibilityState==="visible")setTimeout(temarioVigilar,60)});
-setInterval(temarioVigilar,1500);
+setInterval(temarioVigilar,1000);
 function renderTemario(){
   var c=state.course||COURSES[0];if(!c)return;
   state.course=c;
@@ -4759,7 +4767,7 @@ return{montar:montar,conteo:function(){return{banco:BANCO.length,supuestos:SUPUE
    un test/simulacro no se recarga: sale un botón discreto «Actualizar».
    En cada publicación hay que subir el marcador AULA_VERSION de abajo y
    el version.json junto a index.html con el mismo valor (fecha AAAAMMDDHHMM). */
-window.AULA_VERSION="202612280800";
+window.AULA_VERSION="202612280830";
 (function(){
   var comprobando=false;
   function enExamen(){
@@ -4795,7 +4803,7 @@ window.AULA_VERSION="202612280800";
         try{ya=sessionStorage.getItem("aula-autoupdate-to")||""}catch(e){}
         var intentos=0;
         try{intentos=Number(sessionStorage.getItem("aula-autoupdate-n-"+nueva)||0)}catch(e){}
-        if(enExamen()){botonActualizar(nueva);return}
+        if(enExamen()||intentos>=4){botonActualizar(nueva);return}
         try{sessionStorage.setItem("aula-autoupdate-n-"+nueva,String(intentos+1))}catch(e){}
         recargar(nueva);
       })
@@ -4806,6 +4814,9 @@ window.AULA_VERSION="202612280800";
   document.addEventListener("visibilitychange",function(){
     if(document.visibilityState==="visible")comprobar()});
   window.addEventListener("focus",comprobar);
+  window.addEventListener("pageshow",comprobar);
+  window.addEventListener("online",comprobar);
+  setInterval(comprobar,45000);
 })();
 </script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
@@ -5235,5 +5246,76 @@ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",
 })();
 </script>
 <!-- aula-firebase-sync:fin -->
+<script data-aula-temario-rescate="1">
+/* Rescate independiente del temario: aunque el script principal falle
+   antes de registrar su vigilante, si Temario está en pantalla y vacío
+   (solo el botón de vuelta, lista sin pintar o lector sin epígrafes)
+   se reconstruye solo en menos de 2 s, sin tocar nada. */
+(function(){
+  function roto(){
+    var sec=document.querySelector("#view-temario");
+    if(!sec||!sec.classList.contains("on"))return false;
+    var home=document.querySelector("#temarioHome"),
+        reader=document.querySelector("#temaReader"),
+        plant=document.querySelector("#temaPlantillas"),
+        lista=document.querySelector("#temarioList");
+    if(reader&&!reader.hidden)
+      return !reader.querySelector(".reader-head")||
+        !reader.querySelector(".reader-sec")||
+        (reader.textContent||"").trim().length<200;
+    if(plant&&!plant.hidden)
+      return !plant.querySelector(".reader-head")||
+        (plant.textContent||"").trim().length<120;
+    if(!home||home.hidden)return true;
+    if(!lista||!lista.children.length)return true;
+    return (lista.textContent||"").trim().length<50;
+  }
+  function emergencia(){
+    /* Último recurso si el script principal no vive: lista legible
+       desde AULA_DATA, sin depender de ninguna función suya. */
+    try{
+      var data=window.AULA_DATA||{},slug=null;
+      try{slug=localStorage.getItem("aula-age-oposicion-seleccionada")}catch(e){}
+      var c=(slug&&data[slug])||data.age||data[Object.keys(data)[0]];
+      if(!c||!c.temas)return;
+      var home=document.querySelector("#temarioHome"),
+          reader=document.querySelector("#temaReader"),
+          plant=document.querySelector("#temaPlantillas"),
+          lista=document.querySelector("#temarioList");
+      if(reader)reader.hidden=true;
+      if(plant)plant.hidden=true;
+      if(home)home.hidden=false;
+      if(!lista)return;
+      lista.innerHTML=c.temas.map(function(t){
+        var secs=(t.desarrollo||[]).map(function(s){
+          return "<h3>"+String(s.t||"")+"</h3>"+(s.p||[]).map(function(p){
+            return "<p>"+String(p)+"</p>"}).join("")}).join("");
+        var teoria=(t.theory||[]).map(function(p){
+          return "<p>"+String(p)+"</p>"}).join("");
+        return '<details class="tema-det"><summary><span style="flex:1;min-width:0">'+
+          String(t.label||"")+" · "+String(t.title||"")+"</span></summary>"+
+          '<div class="body">'+(secs||teoria)+"</div></details>";
+      }).join("");
+    }catch(e){}
+  }
+  function vigilar(){
+    if(!roto())return;
+    try{
+      if(typeof temarioRescate==="function"){temarioRescate();if(!roto())return}
+    }catch(e){}
+    try{
+      if(typeof renderTemario==="function"){renderTemario();if(!roto())return}
+    }catch(e){}
+    emergencia();
+  }
+  setInterval(vigilar,1000);
+  window.addEventListener("pageshow",function(){setTimeout(vigilar,60)});
+  document.addEventListener("visibilitychange",function(){
+    if(document.visibilityState==="visible")setTimeout(vigilar,60)});
+  if(document.readyState==="loading")
+    document.addEventListener("DOMContentLoaded",function(){setTimeout(vigilar,60)});
+  else setTimeout(vigilar,60);
+})();
+</script>
 </body>
 </html>
