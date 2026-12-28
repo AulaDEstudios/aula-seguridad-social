@@ -191,7 +191,7 @@ return{montar:montar,conteo:function(){return{banco:BANCO.length,supuestos:SUPUE
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script>
 "use strict";
-window.AULA_VERSION="202612281438";
+window.AULA_VERSION="202612282240";
 /* Aula Seguridad Social, construida desde cero el 28/12/2026, como la
    nueva de AGE y adaptada a Administrativo de la Seguridad Social.
    Contenido reutilizado de la copia anterior (36 temas, 174 láminas,
@@ -513,7 +513,7 @@ function irAlBloque(s){
   if(s.idx===0){navegar("temario",s.tema)}
   else if(s.idx===1){descansoHasta=Date.now()+10*60*1000;render()}
   else if(s.idx===2){empezarQuiz({titulo:"Test del "+temaPorNum(s.tema).label+" · sesión",
-    items:shuffle(bancoTema(s.tema)).slice(0,10),modo:"inmediata",sesionBloque:true,sesionIdx:2})}
+    items:shuffle(bancoTema(s.tema)).slice(0,10),modo:"inmediata",sesionBloque:true,sesionIdx:2,anadirTema:s.tema})}
   else if(s.idx===3){
     var f=fallosPendientes();
     if(f.length)empezarQuiz({titulo:"Repaso de fallos · sesión",
@@ -547,7 +547,7 @@ function bindDondeFallas(){
     b.onclick=function(){navegar("temario",+b.dataset.leer)}});
   Array.prototype.forEach.call(document.querySelectorAll("[data-test10]"),function(b){
     b.onclick=function(){var n=+b.dataset.test10;
-      empezarQuiz({titulo:"Test del "+temaPorNum(n).label,items:shuffle(bancoTema(n)).slice(0,10),modo:"inmediata"})}});
+      empezarQuiz({titulo:"Test del "+temaPorNum(n).label,items:shuffle(bancoTema(n)).slice(0,10),modo:"inmediata",anadirTema:n})}});
 }
 
 /* Test del tema desde el lector o la lista: si la sesión de hoy está en
@@ -560,9 +560,9 @@ function testTemaCfg(n){
   if(s&&s.estado==="enCurso"&&s.tema===n&&s.idx<=2)
     return{titulo:"Test del "+temaPorNum(n).label+" · sesión",
       items:shuffle(bancoTema(n)).slice(0,10),modo:"inmediata",
-      sesionBloque:true,sesionIdx:2};
+      sesionBloque:true,sesionIdx:2,anadirTema:n};
   return{titulo:"Test del "+temaPorNum(n).label,
-    items:shuffle(bancoTema(n)).slice(0,10),modo:"inmediata"};
+    items:shuffle(bancoTema(n)).slice(0,10),modo:"inmediata",anadirTema:n};
 }
 
 /* ---------- Motor de test / simulacro ----------
@@ -577,7 +577,7 @@ function empezarQuiz(cfg){
   quiz={id:uid(),titulo:cfg.titulo,items:cfg.items,modo:cfg.modo||"final",
     idx:0,respuestas:{},marcadas:{},fin:false,resultado:null,
     limite:cfg.minutos?Date.now()+cfg.minutos*60000:0,
-    sesionBloque:!!cfg.sesionBloque,sesionIdx:(cfg.sesionIdx===undefined?null:cfg.sesionIdx),
+    sesionBloque:!!cfg.sesionBloque,sesionIdx:(cfg.sesionIdx===undefined?null:cfg.sesionIdx),anadirTema:cfg.anadirTema||0,anadirUsados:cfg.anadirUsados||[],
     formula:cfg.formula||null,aviso:cfg.aviso||"",
     simulacro:!!cfg.simulacro||cfg.items.length===96,
     tipoSim:cfg.tipoSim||null,
@@ -588,7 +588,7 @@ function guardarEnCurso(){
   if(!quiz||quiz.fin)return;
   var copia={id:quiz.id,titulo:quiz.titulo,items:quiz.items,modo:quiz.modo,idx:quiz.idx,
     respuestas:quiz.respuestas,marcadas:quiz.marcadas,sesionBloque:quiz.sesionBloque,sesionIdx:quiz.sesionIdx,
-    formula:quiz.formula,aviso:quiz.aviso,fecha:hoy(),
+    anadirTema:quiz.anadirTema,anadirUsados:quiz.anadirUsados||[],formula:quiz.formula,aviso:quiz.aviso,fecha:hoy(),
     simulacro:!!quiz.simulacro,tipoSim:quiz.tipoSim||null,
     restante:quiz.limite?Math.max(0,(quiz.limite-Date.now())/1000):0,
     mapaAbierto:!!quiz.mapaAbierto,pasoEj2:!!quiz.pasoEj2,casoAbierto:quiz.casoAbierto!==false};
@@ -712,6 +712,7 @@ function quizHtml(){
     (q.idx<q.items.length-1
       ?'<button class="btn" id="qNext" type="button">Siguiente</button>'
       :'<button class="btn" id="qFinish" type="button">Entregar</button>')+
+    (q.anadirTema?'<button class="btn soft" id="qAnadir" type="button">Añadir 10</button>':"")+
     '</div>';
   if(q.idx<q.items.length-1)
     h+='<p><button class="btn soft" id="qFinish2" type="button">Entregar ahora</button></p>';
@@ -739,6 +740,12 @@ function bindQuiz(){
   if(b=$("#qMark"))b.onclick=function(){q.marcadas[q.idx]=!q.marcadas[q.idx];guardarEnCurso();render()};
   if(b=$("#qFinish"))b.onclick=function(){terminarQuiz(false)};
   if(b=$("#qFinish2"))b.onclick=function(){terminarQuiz(false)};
+  if(b=$("#qAnadir"))b.onclick=function(){
+    var usados={};q.items.forEach(function(it){usados[it.id]=1});
+    (q.anadirUsados||[]).forEach(function(id){usados[id]=1});
+    var extra=shuffle(bancoTema(q.anadirTema)).filter(function(it){return !usados[it.id]}).slice(0,10);
+    q.items=q.items.concat(extra);guardarEnCurso();render();
+  };
   if(b=$("#qSalir"))b.onclick=volverAtras;
 }
 function terminarQuiz(porTiempo){
@@ -831,6 +838,13 @@ function resultadoHtml(){
       r.reserva.aciertos+" aciertos · "+r.reserva.fallos+" fallos · "+
       r.reserva.blancos+" en blanco.</p>":"")+
     '<div class="row">';
+  if(q.anadirTema&&!esSim(q)){
+    var usadosRes={};q.items.forEach(function(it){usadosRes[it.id]=1});
+    (q.anadirUsados||[]).forEach(function(id){usadosRes[id]=1});
+    var quedan=bancoTema(q.anadirTema).filter(function(it){return !usadosRes[it.id]}).length;
+    if(quedan)h+='<button class="btn" id="resAnadir" type="button">Añadir '+
+      Math.min(10,quedan)+' preguntas más</button>';
+  }
   if(q.sesionBloque)h+='<button class="btn ghost" id="resBloque" type="button">Seguir con la sesión</button>';
   h+="</div></section>";
   var casoVisto={};
@@ -867,6 +881,18 @@ function bindResultado(){
   var b;
   if(b=$("#resVolver"))b.onclick=volverAtras;
   if(b=$("#resBloque"))b.onclick=function(){quiz=null;pila=[];vista="inicio";lectorTema=null;tuDiaAbierto=true;render()};
+  if(b=$("#resAnadir"))b.onclick=function(){
+    var usados={};quiz.items.forEach(function(it){usados[it.id]=1});
+    (quiz.anadirUsados||[]).forEach(function(id){usados[id]=1});
+    var extra=shuffle(bancoTema(quiz.anadirTema)).filter(function(it){return !usados[it.id]}).slice(0,10);
+    if(!extra.length)return;
+    /* Test nuevo del mismo tema, sin repetir las ya hechas. Si era el
+       bloque 3, la sesión ya avanzó al entregar el primero: este extra
+       no la vuelve a avanzar ni se salta el repaso. */
+    empezarQuiz({titulo:quiz.titulo,items:extra,modo:quiz.modo,
+      sesionBloque:quiz.sesionBloque,sesionIdx:quiz.sesionIdx,anadirTema:quiz.anadirTema,
+      anadirUsados:Object.keys(usados)});
+  };
 }
 
 /* ---------- Test a medias ---------- */
@@ -892,7 +918,7 @@ function bindEnCurso(){
       quiz={id:t.id,titulo:t.titulo,items:t.items,modo:t.modo,idx:t.idx||0,
         respuestas:t.respuestas||{},marcadas:t.marcadas||{},fin:false,resultado:null,
         limite:t.restante?Date.now()+t.restante*1000:0,
-        sesionBloque:!!t.sesionBloque,sesionIdx:(t.sesionIdx===undefined?null:t.sesionIdx),
+        sesionBloque:!!t.sesionBloque,sesionIdx:(t.sesionIdx===undefined?null:t.sesionIdx),anadirTema:t.anadirTema||0,anadirUsados:t.anadirUsados||[],
         formula:t.formula||null,aviso:t.aviso||"",
         simulacro:!!t.simulacro||t.items.length===96,tipoSim:t.tipoSim||null,
         mapaAbierto:!!t.mapaAbierto,pasoEj2:!!t.pasoEj2,casoAbierto:t.casoAbierto!==false};
@@ -966,7 +992,7 @@ function bindTest(){
   Array.prototype.forEach.call(document.querySelectorAll("[data-tematest]"),function(x){
     x.onclick=function(){var n=+x.dataset.tematest;
       empezarQuiz({titulo:"Test del "+temaPorNum(n).label,items:shuffle(bancoTema(n)).slice(0,10),
-        modo:$("#modoTema").value})}});
+        modo:$("#modoTema").value,anadirTema:n})}});
   bindEnCurso();
 }
 
