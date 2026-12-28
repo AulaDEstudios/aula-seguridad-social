@@ -2232,6 +2232,14 @@ function guidedState(course){
     temaId=porNum?porNum.id:course.temas[0].id;changed=true;
   }
   if(g.temaId!==temaId){g.temaId=temaId;changed=true}
+  /* Sesión de otro día sin terminar: se cierra como de ese día (sin sumar
+     tiempo hoy) para que «Sesión de hoy» no sea siempre la misma. El tema
+     queda en recientes y la propuesta de hoy será otro. */
+  if(typeof g.date==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(g.date)&&g.date<today()){
+    try{recordGuidedEnd(course,g,false,g.date)}catch(e){}
+    try{saveGuided(course,null)}catch(e){}
+    return null;
+  }
   var blocks=guidedBlocks(course,g.kind);
   var done=blocks.map(function(_,i){return !!(g.done||[])[i]});
   var skipped=blocks.map(function(_,i){return !!(g.skipped||[])[i]});
@@ -2307,17 +2315,17 @@ function rawGuided(course){
 }
 /* Al cerrar (terminar o completar) se recuerda qué tema/tipo era, para que
    la siguiente sesión sea otra distinta y no siempre la misma. */
-function recordGuidedEnd(course,g,completed){
+function recordGuidedEnd(course,g,completed,fecha){
   var temaId=g?(g.temaId||(g.tema?"T"+g.tema:null)):null;
   function apply(gd){
     if(temaId){gd.lastTemaId=temaId;
       gd.recentTemaIds=(gd.recentTemaIds||[]).filter(function(x){return x!==temaId});
       gd.recentTemaIds.push(temaId);gd.recentTemaIds=gd.recentTemaIds.slice(-6);}
     if(g&&g.kind)gd.lastKind=g.kind;
-    gd.lastDate=today();
+    gd.lastDate=fecha||today();
     gd.completedDates=gd.completedDates||[];
-    if(completed&&gd.completedDates.indexOf(today())<0){
-      gd.completedDates.push(today());gd.completedDates=gd.completedDates.slice(-120);}
+    if(completed&&gd.completedDates.indexOf(fecha||today())<0){
+      gd.completedDates.push(fecha||today());gd.completedDates=gd.completedDates.slice(-120);}
   }
   if(course.slug==="age"){var p=loadAge();apply(p.guided);saveAge(p)}
   else{var q=loadOpo(course.slug);apply(q.guided);saveOpo(course.slug,q)}
@@ -2495,14 +2503,16 @@ function renderTuDia(course,v,rec){
     (gInfo.completedDates||[]).indexOf(hoy)>=0);
   var tema;
   if(g)tema=temaById(course,g.temaId);
-  else if(hechaHoy){
-    /* Sesión nueva: otro tema, no el que acaba de terminar. Si no consta
-       cuál era (sesiones viejas), se rota al siguiente del sugerido. */
+  else{
+    /* Sesión nueva: otro tema, no uno de las últimas sesiones, también
+       al día siguiente (antes la rotación solo valía el mismo día y cada
+       mañana volvía el mismo tema sugerido). Sin recientes constados y
+       con sesión hecha hoy, se rota al siguiente del sugerido. */
     var baseTema=temaSugerido(course,v,rec,null);
     var recientes=(gInfo.recentTemaIds||[]).slice();
     if(gInfo.lastTemaId&&recientes.indexOf(gInfo.lastTemaId)<0)recientes.push(gInfo.lastTemaId);
-    tema=temaSugerido(course,v,rec,recientes.length?recientes:[baseTema.id]);
-  }else tema=temaSugerido(course,v,rec,null);
+    tema=temaSugerido(course,v,rec,recientes.length?recientes:(hechaHoy?[baseTema.id]:null));
+  }
   var kind=g?g.kind:(["normal","repaso","simulacro"].indexOf(state.kindSel)>=0
     ?state.kindSel:((v.due.length>=5)?"repaso":"normal"));
   var blocks=guidedBlocks(course,kind);
@@ -4781,7 +4791,7 @@ return{montar:montar,conteo:function(){return{banco:BANCO.length,supuestos:SUPUE
    un test/simulacro no se recarga: sale un botón discreto «Actualizar».
    En cada publicación hay que subir el marcador AULA_VERSION de abajo y
    el version.json junto a index.html con el mismo valor (fecha AAAAMMDDHHMM). */
-window.AULA_VERSION="202612280850";
+window.AULA_VERSION="202612280915";
 (function(){
   var comprobando=false;
   function enExamen(){
