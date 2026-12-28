@@ -2267,6 +2267,17 @@ function guidedState(course){
     if(g.extra){g.extra=0;changed=true}
   }
   if(!g.actions||typeof g.actions!=="object"){g.actions={};changed=true}
+  /* Primera lectura tras abrir la web: si la sesión quedó corriendo y hace
+     más de 90 s que no se registra nada, ese tiempo fue fuera de la app.
+     Se pausa en lo ya registrado; Continuar la reanuda. */
+  window.__guidedBoot=window.__guidedBoot||{};
+  if(!window.__guidedBoot[course.slug]){
+    window.__guidedBoot[course.slug]=1;
+    if(g.startedAt&&g.updatedAt&&Date.now()-Number(g.updatedAt)>90000){
+      g.base=Math.max(Number(g.base)||0,Number(g.logged)||0);
+      g.startedAt=null;changed=true;
+    }
+  }
   if(changed){try{saveGuided(course,g)}catch(e){}}
   return g;
 }
@@ -2674,13 +2685,34 @@ setInterval(function(){
   if(!activo){studyTick.last=null;return}
   if(studyTick.course!==state.course.slug){studyTick.course=state.course.slug;studyTick.acc=0;studyTick.last=Date.now();return}
   var now=Date.now();
-  if(studyTick.last)studyTick.acc+=(now-studyTick.last)/1000;
+  /* Delta acotado: volver tras estar fuera no suma el tiempo de ausencia. */
+  if(studyTick.last)studyTick.acc+=Math.min(10,(now-studyTick.last)/1000);
   studyTick.last=now;
+  /* Con la sesión corriendo, su tiempo lo registra flushGuided (y el
+     descanso no suma): este contador no debe duplicarlo. */
+  var rg=rawGuided(state.course);
+  var sesionCorriendo=!!(rg&&rg.startedAt);
+  if(sesionCorriendo){
+    studyTick.acc=0;
+    var gg=guidedState(state.course);
+    if(gg&&gg.startedAt&&Math.floor(guidedElapsed(state.course,gg))-(gg.logged||0)>=30)
+      flushGuided(state.course);
+    return;
+  }
   if(studyTick.acc>=30){logStudy(state.course,30);studyTick.acc-=30}
 },5000);
+function pausarSesionAlSalir(){
+  if(!state.course)return;
+  var g=flushGuided(state.course);
+  if(g&&g.startedAt){
+    g.base=Math.floor(guidedElapsed(state.course,g));
+    g.startedAt=null;saveGuided(state.course,g);
+  }
+}
 document.addEventListener("visibilitychange",function(){
-  if(document.visibilityState==="hidden"&&state.course)flushGuided(state.course);
+  if(document.visibilityState==="hidden")pausarSesionAlSalir();
 });
+window.addEventListener("pagehide",pausarSesionAlSalir);
 
 /* ================= Test y simulacros ================= */
 function temaTest(course,tema){
@@ -3630,6 +3662,12 @@ function ageSimParts(){
 }
 function startSim(id){
   var c=state.course,def=simDefs(c).filter(function(s){return s.id===id})[0];
+  /* Si el simulacro/supuesto es el bloque actual de la sesión, su resultado
+     enlaza con la sesión para seguir al siguiente bloque. */
+  var sesionTag=null,sgSim=guidedState(c);
+  if(sgSim){var blSim=guidedBlocks(c,sgSim.kind)[sgSim.block];
+    if(blSim&&(blSim.key==="simulacro"||blSim.key==="supuesto"))
+      sesionTag=guidedTag(c,sgSim,sgSim.block);}
   var items=[],parts=[];
   function addPart(title,qs,cfg){
     var from=items.length;items=items.concat(qs);
@@ -3645,7 +3683,7 @@ function startSim(id){
         [["Fácil",3],["Medio",4],["Difícil",3]].forEach(function(pair){
           sel=sel.concat(pick(pool.filter(function(q){return q.topic===t&&q.level===pair[0]}),pair[1]))})});
       startQuiz({title:def.title,subtitle:"30 ejercicios · 25 minutos",
-        items:prep(shuffle(sel)),kind:"psico",topic:"simulacro",minutes:25,simId:id},"examen");
+        items:prep(shuffle(sel)),kind:"psico",topic:"simulacro",minutes:25,simId:id,sesion:sesionTag},"examen");
       return;
     }
     var ap=ageSimParts();
@@ -3675,7 +3713,7 @@ function startSim(id){
           caso:{titulo:ex.supuesto.titulo,texto:ex.supuesto.caso}}});
       addPart("Segunda parte · Supuesto práctico predictivo (20 + 3)",prep(qsP),cfg2);
       startQuiz({title:def.title,subtitle:def.chips.join(" · "),items:items,parts:parts,
-        kind:"simulacro",topic:"predictivo",minutes:120,simId:id},"examen");
+        kind:"simulacro",topic:"predictivo",minutes:120,simId:id,sesion:sesionTag},"examen");
       return;
     }
     if(id==="completo"||id==="parte1"){
@@ -3755,7 +3793,7 @@ function startSim(id){
        formula:"Sobre 50 · mínimo 30 · cada 3 fallos restan 1"});
   }
   startQuiz({title:def.title,subtitle:def.chips.join(" · "),items:items,parts:parts,
-    kind:"simulacro",topic:"simulacro",minutes:def.minutes,simId:id},"examen");
+    kind:"simulacro",topic:"simulacro",minutes:def.minutes,simId:id,sesion:sesionTag},"examen");
 }
 
 /* ================= Temario: leer, subrayar, plantillas ================= */
@@ -4721,7 +4759,7 @@ return{montar:montar,conteo:function(){return{banco:BANCO.length,supuestos:SUPUE
    un test/simulacro no se recarga: sale un botón discreto «Actualizar».
    En cada publicación hay que subir el marcador AULA_VERSION de abajo y
    el version.json junto a index.html con el mismo valor (fecha AAAAMMDDHHMM). */
-window.AULA_VERSION="202612280330";
+window.AULA_VERSION="202612280800";
 (function(){
   var comprobando=false;
   function enExamen(){
