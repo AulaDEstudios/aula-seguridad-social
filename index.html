@@ -1335,7 +1335,7 @@ body.hl-pencil-on .reader-para{-webkit-user-select:none;user-select:none;-webkit
         <span class="reco-ic" style="background:var(--amber-soft);color:#a96f14"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>
         <div>
           <h3>Ticket rápido</h3>
-          <p>Rellena el formulario y se abrirá tu correo con el mensaje ya escrito.</p>
+          <p>Rellena el formulario y se envía directamente a auladestudios@gmail.com.</p>
         </div>
       </div>
     </div>
@@ -1359,7 +1359,7 @@ body.hl-pencil-on .reader-para{-webkit-user-select:none;user-select:none;-webkit
         <label>Mensaje
           <textarea id="tMensaje" rows="4" required placeholder="Cuéntanos qué pasa…"></textarea>
         </label>
-        <button type="submit" class="btn">Enviar por correo</button>
+        <button type="submit" class="btn">Enviar ticket</button>
       </form>
     </div>
   </section>
@@ -4612,12 +4612,31 @@ function init(){
   $("#ticketForm").addEventListener("submit",function(e){
     e.preventDefault();
     var asunto=$("#tAsunto").value.trim(),cat=$("#tCategoria").value,
-        opo=$("#tOposicion").value,msg=$("#tMensaje").value.trim();
-    var body="Categoría: "+cat+"\nOposición: "+opo+"\n\n"+msg;
-    var a=document.createElement("a");
-    a.href="mailto:auladestudios@gmail.com?subject="+
-      encodeURIComponent("[Aula Seguridad Social] "+asunto)+"&body="+encodeURIComponent(body);
-    document.body.appendChild(a);a.click();a.remove();
+        opo=$("#tOposicion").value,msgT=$("#tMensaje").value.trim();
+    var body="Categoría: "+cat+"\nOposición: "+opo+"\n\n"+msgT;
+    var btn=e.target.querySelector('button[type="submit"]');
+    var estado=document.getElementById("ticketEstado");
+    if(!estado){estado=document.createElement("p");estado.id="ticketEstado";
+      estado.setAttribute("role","status");estado.style.cssText="font-weight:700;margin-top:10px";
+      e.target.appendChild(estado);}
+    function porCorreo(){
+      var a=document.createElement("a");
+      a.href="mailto:auladestudios@gmail.com?subject="+
+        encodeURIComponent("[Aula Seguridad Social] "+asunto)+"&body="+encodeURIComponent(body);
+      document.body.appendChild(a);a.click();a.remove();
+      estado.textContent="No se pudo enviar directo. Se ha abierto tu correo con el ticket escrito: pulsa Enviar para que llegue.";
+    }
+    if(btn)btn.disabled=true;
+    estado.textContent="Enviando…";
+    var enviar=window.__aulaEnviarCorreo
+      ?window.__aulaEnviarCorreo("[Aula Seguridad Social] "+asunto,body,null,null)
+      :Promise.resolve(false);
+    enviar.then(function(ok){
+      if(btn)btn.disabled=false;
+      if(ok){estado.textContent="Ticket enviado a auladestudios@gmail.com. Te responderemos por correo.";
+        e.target.reset();}
+      else porCorreo();
+    });
   });
   /* Mi perfil */
   $$("[data-panel]").forEach(function(b){
@@ -4702,7 +4721,7 @@ return{montar:montar,conteo:function(){return{banco:BANCO.length,supuestos:SUPUE
    un test/simulacro no se recarga: sale un botón discreto «Actualizar».
    En cada publicación hay que subir el marcador AULA_VERSION de abajo y
    el version.json junto a index.html con el mismo valor (fecha AAAAMMDDHHMM). */
-window.AULA_VERSION="202612280300";
+window.AULA_VERSION="202612280330";
 (function(){
   var comprobando=false;
   function enExamen(){
@@ -4993,6 +5012,21 @@ document.addEventListener("visibilitychange",function(){
 });
 window.addEventListener("pagehide",function(){if(dirty)upload();});
 window.addEventListener("beforeunload",function(){if(dirty)upload();});
+/* Envío directo a auladestudios@gmail.com sin depender de la app de
+   correo del usuario (el mailto solo abre el correo y si no se pulsa
+   Enviar, la solicitud nunca llega). Si el envío directo falla, se
+   devuelve false y quien llama ofrece el correo como alternativa. */
+window.__aulaEnviarCorreo=function(asunto,cuerpo,correo,nombre){
+  if(!window.fetch)return Promise.resolve(false);
+  return fetch("https://formsubmit.co/ajax/auladestudios@gmail.com",{
+    method:"POST",
+    headers:{"Content-Type":"application/json","Accept":"application/json"},
+    body:JSON.stringify({name:nombre||"Aula de estudios",email:correo||"auladestudios@gmail.com",
+      message:cuerpo,_subject:asunto,_template:"table"})
+  }).then(function(r){return r.json()}).then(function(j){
+    return j&&(j.success===true||j.success==="true");
+  }).catch(function(){return false});
+};
 /* Interfaz */
 function el(html){var d=document.createElement("div");d.innerHTML=html;return d.firstChild;}
 function buildUI(){
@@ -5068,6 +5102,7 @@ function buildUI(){
     if(c.indexOf("invalid-email")>=0)return"Escribe un correo válido.";
     if(c.indexOf("network")>=0)return"Sin conexión. Tu progreso sigue guardado en este aparato.";
     if(c.indexOf("too-many-requests")>=0)return"Demasiados intentos. Espera unos minutos y prueba otra vez.";
+    if(c.indexOf("permission-denied")>=0)return"El acceso está bloqueado en Firebase para esta web. Tu progreso sigue guardado en este aparato. Avísale a Concu: hay que revisar la clave de Firebase.";
     if(c.indexOf("operation-not-allowed")>=0||c.indexOf("unauthorized-domain")>=0)return"El acceso está bloqueado en esta página ("+c+"). Avísale a Concu.";
     if(c)return"No se pudo entrar ("+c+"). Inténtalo de nuevo.";
     return"No se pudo. Inténtalo de nuevo.";}
@@ -5080,20 +5115,29 @@ function buildUI(){
     var plazo=new Promise(function(_,rej){setTimeout(function(){rej({code:"auth/network-request-failed"});},20000);});
     try{Promise.race([auth.signInWithEmailAndPassword(c.email,c.clave),plazo]).then(function(){fin();msg("");fondo.style.display="none";}).catch(function(e){fin();msg(error(e));});}
     catch(e){fin();msg(error(e));}};
-  document.getElementById("aula-cuenta-solicitar").onclick=function(){var c=cred();
+  document.getElementById("aula-cuenta-solicitar").onclick=function(){var c=cred();var b=this;
     var apodo=document.getElementById("aula-cuenta-apodo-solicitud").value.trim();
     if(!c.email||c.email.indexOf("@")<0){msg("Escribe primero tu correo, arriba.");return;}
     if(!apodo){msg("Escribe tu nombre o apodo para la solicitud.");return;}
-    var cuerpo="Hola, quiero pedir acceso a "+(APP_ID==="aula"?"Aula de estudios 2.0":"Aula Seguridad Social")+".\n\nCorreo: "+c.email+"\nApodo: "+apodo+"\n";
-    var a=document.createElement("a");
-    a.href="mailto:auladestudios@gmail.com?subject="+encodeURIComponent("Solicitud de acceso al aula")+"&body="+encodeURIComponent(cuerpo);
-    document.body.appendChild(a);a.click();a.remove();
-    msg("Se ha abierto tu correo con la solicitud ya escrita: solo tienes que enviarla. Cuando te aprueben, crea tu cuenta con ese mismo correo.");};
+    var cuerpo="Hola, quiero pedir acceso a "+(APP_ID==="aula"?"Aula de estudios 2.0":"Aula Seguridad Social")+".\n\nCorreo: "+c.email+"\nApodo: "+apodo+"\n"+".\n\nCorreo: "+c.email+"\nApodo: "+apodo+"\n";
+    b.disabled=true;msg("Enviando tu solicitud…");
+    window.__aulaEnviarCorreo("Solicitud de acceso al aula",cuerpo,c.email,apodo).then(function(ok){
+      b.disabled=false;
+      if(ok){msg("Solicitud enviada a auladestudios@gmail.com. Cuando te aprueben, crea tu cuenta con ese mismo correo.");return;}
+      var a=document.createElement("a");
+      a.href="mailto:auladestudios@gmail.com?subject="+encodeURIComponent("Solicitud de acceso al aula")+"&body="+encodeURIComponent(cuerpo);
+      document.body.appendChild(a);a.click();a.remove();
+      msg("No se pudo enviar directo. Se ha abierto tu correo con la solicitud escrita: pulsa Enviar para que llegue. Cuando te aprueben, crea tu cuenta con ese mismo correo.");
+    });};
   document.getElementById("aula-cuenta-crear").onclick=function(){var c=cred();
+    if(!c.email||c.email.indexOf("@")<0){msg("Escribe tu correo.");return;}
+    if(!c.clave||c.clave.length<6){msg("Elige una clave de al menos 6 caracteres.");return;}
+    if(!auth){msg("No se ha cargado el acceso. Cierra y vuelve a abrir la web con conexión.");return;}
     if(!correoAprobado(c.email)){msg("Ese correo todavía no está aprobado. Pide acceso abajo con tu correo y tu apodo; cuando te aprueben podrás crear la cuenta con ese mismo correo.");return;}
     msg("Creando cuenta…");
     auth.createUserWithEmailAndPassword(c.email,c.clave).then(function(r){var a=apodoGuardado();if(a&&r.user&&r.user.updateProfile)return r.user.updateProfile({displayName:a});}).then(function(){msg("");fondo.style.display="none";}).catch(function(e){msg(error(e));});};
   document.getElementById("aula-cuenta-recuperar").onclick=function(){var c=cred();if(!c.email){msg("Escribe primero tu correo.");return;}
+    if(!auth){msg("No se ha cargado el acceso. Cierra y vuelve a abrir la web con conexión.");return;}
     auth.sendPasswordResetEmail(c.email).then(function(){msg("Te hemos enviado un correo para cambiar la clave.");}).catch(function(e){msg(error(e));});};
   document.getElementById("aula-cuenta-guardar-apodo").onclick=function(){var a=document.getElementById("aula-cuenta-apodo").value.trim().slice(0,20);guardarApodoLocal(a);msg("Guardando apodo…");var done=function(){msg(a?"Apodo guardado: "+a:"Apodo quitado.");setStatus(statusText);scheduleUpload(300);};if(user&&user.updateProfile)user.updateProfile({displayName:a||null}).then(done).catch(function(){msg("Apodo guardado aquí; se sincronizará al conectar.");setStatus(statusText);});else done();};
   document.getElementById("aula-cuenta-ahora").onclick=function(){msg("Sincronizando…");sincronizarManual().then(function(ok){msg(ok?"":("No se pudo sincronizar. Tus cambios siguen guardados en este aparato."));refresh();});};
