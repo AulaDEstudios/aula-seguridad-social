@@ -116,6 +116,27 @@ nav.bottom{padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-paddi
   .card{padding:12px;margin:8px 0}.opt{padding:10px 12px;margin:6px 0}
   .volver-bar{top:60px}
 }
+.chip.err{background:var(--red-soft);color:#8f1d1d}
+.chip.ok{background:var(--green-soft);color:#0f6b43}
+details.fallas-details summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:10px}
+details.fallas-details summary::-webkit-details-marker{display:none}
+.fallas-titulo{font-family:Archivo,system-ui,sans-serif;font-size:20px;font-weight:800;flex:none}
+.fallas-resumen{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted);font-weight:600;font-size:14px}
+.fallas-flecha{color:var(--teal-dark);font-weight:800;flex:none;transition:transform .15s}
+details.fallas-details[open] .fallas-flecha{transform:rotate(90deg)}
+.fallas-cuerpo{margin-top:10px}
+.fallas-grid{display:grid;gap:12px}
+@media(min-width:760px){.fallas-grid{grid-template-columns:repeat(3,1fr)}}
+.fallas-bloque{border:1px solid var(--line);border-radius:14px;padding:12px;background:var(--surface2)}
+.fallas-bloque h3{font-size:18px;margin-bottom:4px}
+.fallas-bloque .bloque{background:#fff;flex-wrap:wrap}
+.fallas-cab{display:flex;align-items:center;gap:8px}.fallas-cab h3{flex:1}
+.info-btn{border:1px solid var(--line);background:#fff;border-radius:999px;width:34px;height:34px;font-size:18px;cursor:pointer;color:var(--teal-dark)}
+.como-calcula{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;margin:8px 0}
+.como-calcula h4{margin:0 0 6px;font-size:17px}.como-calcula ul{margin:6px 0 0;padding-left:20px}
+.tema-progreso{padding:10px 0;border-bottom:1px solid var(--line)}
+.tema-progreso:last-child{border-bottom:0}
+.tema-progreso .bar{margin-top:6px}
 </style>
 </head>
 <body>
@@ -191,7 +212,7 @@ return{montar:montar,conteo:function(){return{banco:BANCO.length,supuestos:SUPUE
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script>
 "use strict";
-window.AULA_VERSION="202612282240";
+window.AULA_VERSION="202612290205";
 /* Aula Seguridad Social, construida desde cero el 28/12/2026, como la
    nueva de AGE y adaptada a Administrativo de la Seguridad Social.
    Contenido reutilizado de la copia anterior (36 temas, 174 láminas,
@@ -280,10 +301,18 @@ function itemsSupuesto(sup,conReserva){
     caso:{titulo:sup.titulo,texto:sup.caso}}});
 }
 function statsTema(n){
-  var ok=0,ko=0;
+  var ok=0,ko=0,ultima="";
   Object.keys(S.respuestas).forEach(function(k){var r=S.respuestas[k];
-    if(r.tema===n){if(r.ok)ok++;else ko++}});
-  return{ok:ok,ko:ko,total:ok+ko,pct:(ok+ko)?Math.round(ok*100/(ok+ko)):null};
+    if(r.tema===n){if(r.ok)ok++;else ko++;
+      if(r.fecha&&r.fecha>ultima)ultima=r.fecha}});
+  var total=ok+ko;
+  return{ok:ok,ko:ko,total:total,pct:total?Math.round(ok*100/total):null,
+    errPct:total?Math.round(ko*100/total):null,ultima:ultima};
+}
+function diasDesde(fecha){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(fecha||""))return null;
+  var a=new Date(fecha+"T12:00:00"),b=new Date(hoy()+"T12:00:00");
+  return Math.max(0,Math.round((b-a)/86400000));
 }
 function fallosPendientes(){
   var ids=Object.keys(S.respuestas).filter(function(k){return !S.respuestas[k].ok});
@@ -526,29 +555,157 @@ function irAlBloque(s){
       items:itemsSupuesto(sup,false),modo:"inmediata",sesionBloque:true,sesionIdx:4});
   }
 }
+/* Dónde fallas en tres bloques, como las capturas de Tafa (29/12/2026):
+   solo lee S.respuestas, no cambia cómo se cuentan los resultados.
+   La sección entera está bloqueada hasta tener 10 preguntas respondidas
+   de cada uno de los temas (corrección de Tafa 29/12/2026 01:02 CET:
+   no basta un tema, tienen que ser todos para desbloquear); mientras
+   tanto en pantalla se dice cuánto falta por tema.
+   Orden de A mejorar (aprobado 29/12/2026): puntuación que combina
+   precisión reciente (30 días), fallos recientes (14 días), días desde
+   el último intento y volumen de preguntas respondidas. Solo cambia
+   el orden de la lista, no el conteo de aciertos y fallos. */
+function puntuacionMejorar(n,st){
+  var ok30=0,ko30=0,ko14=0;
+  Object.keys(S.respuestas).forEach(function(k){var r=S.respuestas[k];
+    if(r.tema!==n)return;
+    var d=diasDesde(r.fecha);
+    if(d!==null&&d<30){if(r.ok)ok30++;else ko30++}
+    if(d!==null&&d<14&&!r.ok)ko14++});
+  var tot30=ok30+ko30;
+  var errReciente=tot30?ko30/tot30:(st.errPct||0)/100;
+  var dUlt=diasDesde(st.ultima);
+  var dias=dUlt===null?1:Math.min(dUlt/30,1);
+  return 0.45*errReciente+0.25*Math.min(ko14/10,1)+0.15*dias+
+    0.15*Math.min(st.total/20,1);
+}
+function filaFallas(x,chip){
+  return '<div class="bloque"><div class="n">'+x.t.id+"</div><div style=\"flex:1;min-width:160px\">"+
+    "<b>"+esc(x.t.label)+"</b> "+chip+"<br>"+esc(x.t.title)+"<br>"+
+    '<span class="muted">'+x.st.ok+" aciertos · "+x.st.ko+" fallos · "+
+    x.st.total+" respuestas</span></div>"+
+    '<button class="btn soft" data-leer="'+x.t.num+'" type="button">Leer</button>'+
+    '<button class="btn soft" data-test10="'+x.t.num+'" type="button">Test de 10</button></div>';
+}
+/* Minimizable como Tu día (29/12/2026): cerrada por defecto con resumen
+   en una línea; se abre al tocar la cabecera. */
+function dondeFallasCard(resumenLinea,cuerpo){
+  return '<section class="card"><details class="fallas-details"><summary>'+
+    '<span class="fallas-titulo">Dónde fallas</span>'+
+    '<span class="fallas-resumen">'+resumenLinea+'</span>'+
+    '<span class="fallas-flecha" aria-hidden="true">▸</span></summary>'+
+    '<div class="fallas-cuerpo">'+cuerpo+"</div></details></section>";
+}
+/* Datos compartidos por Dónde fallas y el test recomendado: misma
+   fuente y mismo bloqueo, para que vayan conectados (29/12/2026). */
+function dondeFallasDatos(){
+  var filas=DATA.temas.map(function(t){return{t:t,st:statsTema(t.num)}});
+  var incompletos=filas.filter(function(x){return x.st.total<10});
+  var completos=filas.length-incompletos.length;
+  var faltan=incompletos.reduce(function(a,x){return a+(10-x.st.total)},0);
+  if(incompletos.length)return{filas:filas,incompletos:incompletos,
+    completos:completos,faltan:faltan,desbloqueado:false,
+    mejorar:[],olvides:[],mejores:[]};
+  var mejorar=filas.filter(function(x){return x.st.ko>0})
+    .map(function(x){x.score=puntuacionMejorar(x.t.num,x.st);return x})
+    .sort(function(a,b){return b.score-a.score||b.st.errPct-a.st.errPct||b.st.ko-a.st.ko||a.t.num-b.t.num});
+  var mejores=filas.filter(function(x){return x.st.ok>0})
+    .sort(function(a,b){return b.st.pct-a.st.pct||b.st.ok-a.st.ok||a.t.num-b.t.num});
+  var olvides=filas.filter(function(x){return x.st.total>0})
+    .sort(function(a,b){
+      if(!a.st.ultima&&b.st.ultima)return -1;
+      if(a.st.ultima&&!b.st.ultima)return 1;
+      return String(a.st.ultima).localeCompare(String(b.st.ultima))||a.t.num-b.t.num;
+    });
+  return{filas:filas,incompletos:incompletos,completos:completos,
+    faltan:faltan,desbloqueado:true,mejorar:mejorar,olvides:olvides,
+    mejores:mejores};
+}
 function dondeFallasHtml(resumen){
-  var filas=DATA.temas.map(function(t){return{t:t,st:statsTema(t.num)}})
-    .filter(function(x){return x.st.total>0})
-    .sort(function(a,b){return a.st.pct-b.st.pct});
-  var h='<section class="card"><h2>Dónde fallas</h2>';
-  if(!filas.length)h+='<p class="muted">Haz tu primer test y aquí verás qué temas te cuestan más.</p>';
-  else{
-    h+=(resumen?filas.slice(0,3):filas).map(function(x){
-      return '<div class="bloque"><div class="n">'+x.t.id+"</div><div style=\"flex:1\">"+
-        "<b>"+esc(x.t.label)+"</b> · "+esc(x.t.title)+"<br>"+
-        '<span class="muted">'+x.st.ok+" aciertos · "+x.st.ko+" fallos · "+x.st.pct+" %</span></div>"+
-        '<button class="btn soft" data-leer="'+x.t.num+'" type="button">Leer</button>'+
-        '<button class="btn soft" data-test10="'+x.t.num+'" type="button">Test de 10</button></div>'}).join("");
+  var df=dondeFallasDatos();
+  var filas=df.filas,incompletos=df.incompletos;
+  if(incompletos.length){
+    var completos=df.completos;
+    var faltan=df.faltan;
+    return dondeFallasCard("🔒 "+completos+"/"+filas.length+
+      " temas · faltan "+faltan+" preguntas",
+      '<p>🔒 <b>Bloqueado hasta tener 10 preguntas respondidas de cada uno de los '+
+      filas.length+" temas.</b></p>"+
+      '<p class="muted">Llevas '+completos+" de "+filas.length+
+      " temas completos · faltan "+faltan+" preguntas en total. "+
+      "Haz los test desde Test o desde la sesión; se desbloquea solo al completar todos los temas.</p>"+
+      "<p>"+incompletos.map(function(x){
+        return '<span class="chip amber">'+esc(x.t.label)+" · "+x.st.total+
+          "/10 · faltan "+(10-x.st.total)+"</span>"}).join("")+"</p>");
   }
+  var notaBloqueo="";
+  var mejorar=df.mejorar.slice(0,3);
+  var mejores=df.mejores.slice(0,3);
+  var olvides=df.olvides.slice(0,3);
+  function bloque(titulo,lista,vacio,chipFn,info,extra){
+    return '<div class="fallas-bloque"><div class="fallas-cab"><h3>'+titulo+"</h3>"+
+      (info?'<button class="info-btn" data-como-calcula type="button" aria-label="Cómo se calcula A mejorar" aria-expanded="false">ⓘ</button>':"")+
+      "</div>"+
+      (info?'<div class="como-calcula" data-como-calcula-panel hidden><h4>¿Cómo se calcula?</h4>'+
+        "<p>A mejorar se calcula por un orden basado en una puntuación que combina:</p><ul>"+
+        "<li><b>Precisión reciente</b> (últimos 30 días).</li>"+
+        "<li><b>Fallos recientes</b> (últimos 14 días).</li>"+
+        "<li><b>Días desde el último intento</b>.</li>"+
+        "<li><b>Volumen de preguntas respondidas</b>.</li></ul>"+
+        '<p class="muted">Esta sección se desbloquea al tener 10 preguntas respondidas de cada uno de los '+filas.length+' temas. Solo cambia el orden de la lista; tus aciertos y fallos se cuentan igual que antes.</p></div>':"")+
+      (lista.length?lista.map(function(x){return filaFallas(x,chipFn(x))}).join("")
+        :'<p class="muted">'+vacio+"</p>")+(extra||"")+"</div>";
+  }
+  var h='<p class="muted">Con tus respuestas guardadas, con 10 preguntas respondidas de cada uno de los '+filas.length+' temas.</p>'+
+    '<div class="fallas-grid">';
+  h+=bloque("🔥 A mejorar",mejorar,
+    "Sin fallos guardados todavía.",
+    function(x){return '<span class="chip err">'+x.st.errPct+" % error</span>"},true,notaBloqueo);
+  h+=bloque("🔔 No te olvides",olvides,
+    "Aún no hay temas tocados: cuando hagas test, aquí saldrán los que llevas más tiempo sin tocar.",
+    function(x){var d=diasDesde(x.st.ultima);
+      return '<span class="chip amber">Repaso'+
+        (d===null?"":d===0?" · hoy":d===1?" · hace 1 día":" · hace "+d+" días")+"</span>"});
+  h+=bloque("🏆 Mis mejores",mejores,
+    "Sin aciertos guardados todavía.",
+    function(x){return '<span class="chip ok">'+x.st.pct+" % acierto</span>"},false,notaBloqueo);
+  return dondeFallasCard(mejorar.length
+    ?"🔥 "+esc(mejorar[0].t.label)+" · "+mejorar[0].st.errPct+" % error"
+    :"🏆 "+(mejores.length?esc(mejores[0].t.label)+" · "+mejores[0].st.pct+" % acierto":"Sin fallos"),
+    h+"</div>");
+}
+function progresoTemasHtml(){
+  var filas=DATA.temas.map(function(t){return{t:t,st:statsTema(t.num)}});
+  var tocados=filas.filter(function(x){return x.st.total>0}).length;
+  var ok=filas.reduce(function(a,x){return a+x.st.ok},0);
+  var ko=filas.reduce(function(a,x){return a+x.st.ko},0);
+  var total=ok+ko;
+  var h='<section class="card"><h2>Progreso por tema</h2>'+
+    "<p><b>"+tocados+" de "+filas.length+" temas tocados</b> · "+
+    total+" preguntas con respuesta guardada"+
+    (total?" · <b>"+Math.round(ok*100/total)+" % de acierto total</b> ("+ok+" aciertos, "+ko+" fallos)":"")+
+    "</p>";
+  if(!total)h+='<p class="muted">Aún no hay respuestas guardadas: haz tu primer test y aquí verás el progreso tema a tema.</p>';
+  h+=filas.map(function(x){
+    var pct=x.st.pct===null?0:x.st.pct;
+    return '<div class="tema-progreso"><b>'+esc(x.t.label)+"</b> · "+esc(x.t.title)+"<br>"+
+      '<span class="muted">'+(x.st.total
+        ?x.st.pct+" % de acierto · "+x.st.ok+" aciertos · "+x.st.ko+" fallos · "+x.st.total+" respuestas"
+        :"Sin datos todavía")+"</span>"+
+      '<div class="bar"><i style="width:'+pct+'%"></i></div></div>'}).join("");
   return h+"</section>";
 }
 function bindDondeFallas(){
+  Array.prototype.forEach.call(document.querySelectorAll("[data-como-calcula]"),function(b){
+    b.onclick=function(){var panel=b.closest(".fallas-bloque").querySelector("[data-como-calcula-panel]");
+      if(panel){panel.hidden=!panel.hidden;b.setAttribute("aria-expanded",String(!panel.hidden))}}});
   Array.prototype.forEach.call(document.querySelectorAll("[data-leer]"),function(b){
     b.onclick=function(){navegar("temario",+b.dataset.leer)}});
   Array.prototype.forEach.call(document.querySelectorAll("[data-test10]"),function(b){
     b.onclick=function(){var n=+b.dataset.test10;
       empezarQuiz({titulo:"Test del "+temaPorNum(n).label,items:shuffle(bancoTema(n)).slice(0,10),modo:"inmediata",anadirTema:n})}});
 }
+
 
 /* Test del tema desde el lector o la lista: si la sesión de hoy está en
    curso con ese mismo tema y el bloque test aún no se ha pasado, ese test
@@ -937,10 +1094,35 @@ function testHtml(){
     "<p>Por temas, recomendado, práctica de supuesto y repaso de fallos.</p></div>";
   h+=enCursoHtml(false);
   var f=fallosPendientes().length;
-  h+='<section class="card"><h2>Test recomendado</h2>'+
-    "<p>10 del tema que más te cuesta + 15 de repaso. Sin registro también arranca.</p>"+
-    '<div class="row"><button class="btn" id="recoInmediata" type="button">Corregir pregunta a pregunta</button>'+
-    '<button class="btn ghost" id="recoFinal" type="button">Corregir al final</button></div></section>';
+  /* Test recomendado conectado con Dónde fallas (29/12/2026, como AGE):
+     mismo bloqueo hasta 10 preguntas de cada uno de los 36 temas. */
+  var df=dondeFallasDatos();
+  if(!df.desbloqueado){
+    h+='<section class="card"><h2>Test recomendado</h2>'+
+      '<p>🔒 <b>Bloqueado hasta tener 10 preguntas respondidas de cada uno de los '+
+      df.filas.length+" temas</b>, igual que Dónde fallas.</p>"+
+      '<p class="muted">Llevas '+df.completos+" de "+df.filas.length+
+      " temas completos · faltan "+df.faltan+" preguntas en total. "+
+      "Haz los test desde Test por temas o desde la sesión; al desbloquearse, "+
+      "las 10 saldrán de A mejorar y las 15 de repaso de No te olvides.</p></section>";
+  }else{
+    var rt=recomendadoTemas(df);
+    h+='<section class="card"><h2>⚡ Test recomendado</h2>'+
+      '<div class="bloque"><div style="flex:1"><b>📚 Temas</b></div>'+
+      '<span class="chip">2 temas</span></div>'+
+      '<p>🎯 <b>'+esc(rt.mejora.t.label.toUpperCase())+" - "+esc(rt.mejora.t.title)+"</b>"+
+      ' <span class="chip err">El que más fallas · 10 preguntas</span><br>'+
+      '🔁 <b>'+esc(rt.repaso.t.label.toUpperCase())+" - "+esc(rt.repaso.t.title)+"</b>"+
+      ' <span class="chip amber">Repaso · 15 preguntas</span></p>'+
+      '<div class="bloque"><div style="flex:1"><b>Nº de preguntas</b></div>'+
+      '<span class="chip">25 preguntas</span></div>'+
+      '<div class="bloque"><div style="flex:1"><b>⏱ Tiempo</b></div>'+
+      '<span class="chip">25 minutos</span></div>'+
+      '<label>Corrección</label><select id="recoModo">'+
+      '<option value="inmediata">Pregunta a pregunta</option><option value="final">Al final</option></select>'+
+      '<button class="btn" id="recoEmpezar" type="button" style="width:100%">Empezar</button>'+
+      '<p class="muted">Conectado con Dónde fallas: A mejorar y No te olvides.</p></section>';
+  }
   h+='<section class="card"><h2>Repaso de fallos</h2><p>'+
     (f?f+" preguntas pendientes de repasar.":"No tienes fallos pendientes.")+"</p>"+
     (f?'<button class="btn" id="repasoBtn" type="button">Repasar fallos</button>':"")+"</section>";
@@ -965,24 +1147,33 @@ function testHtml(){
     "</div></section>";
   return h+pie();
 }
+/* Temas del recomendado desde Dónde fallas: las 10 del primero de
+   A mejorar (orden por puntuación combinada) y las 15 de repaso del
+   primero de No te olvides que no sea ese mismo tema. Sin fallos,
+   mejora sale de No te olvides y repaso de Mis mejores. */
+function recomendadoTemas(df){
+  df=df||dondeFallasDatos();
+  var mejora=df.mejorar.length?df.mejorar[0]:df.olvides[0];
+  var repaso=df.olvides.filter(function(x){return x.t.num!==mejora.t.num})[0]||
+    df.mejores.filter(function(x){return x.t.num!==mejora.t.num})[0]||
+    df.mejorar.filter(function(x){return x.t.num!==mejora.t.num})[0];
+  return{mejora:mejora,repaso:repaso};
+}
 function recomendado(){
-  var filas=DATA.temas.map(function(t){return{n:t.num,st:statsTema(t.num)}})
-    .filter(function(x){return x.st.total>=5}).sort(function(a,b){return a.st.pct-b.st.pct});
-  var flojo=filas.length?filas[0].n:1;
-  var repasoTema=filas.length>1?filas[filas.length-1].n:(flojo%DATA.temas.length)+1;
-  var a=shuffle(bancoTema(flojo)).slice(0,10);
+  var df=dondeFallasDatos();
+  if(!df.desbloqueado)return[];
+  var rt=recomendadoTemas(df);
+  var a=shuffle(bancoTema(rt.mejora.t.num)).slice(0,10);
   var usados={};a.forEach(function(it){usados[it.id]=1});
-  var b=shuffle(bancoTema(repasoTema)).filter(function(it){return !usados[it.id]}).slice(0,15);
+  var b=shuffle(bancoTema(rt.repaso.t.num)).filter(function(it){return !usados[it.id]}).slice(0,15);
   if(b.length<15)b=b.concat(shuffle(bancoTodo())
     .filter(function(it){return !usados[it.id]&&b.indexOf(it)<0}).slice(0,15-b.length));
   return shuffle(a.concat(b));
 }
 function bindTest(){
   var b;
-  if(b=$("#recoInmediata"))b.onclick=function(){empezarQuiz({titulo:"Test recomendado 10 + 15",
-    items:recomendado(),modo:"inmediata"})};
-  if(b=$("#recoFinal"))b.onclick=function(){empezarQuiz({titulo:"Test recomendado 10 + 15",
-    items:recomendado(),modo:"final"})};
+  if(b=$("#recoEmpezar"))b.onclick=function(){empezarQuiz({titulo:"Test recomendado 10 + 15",
+    items:recomendado(),modo:$("#recoModo").value,minutos:25})};
   if(b=$("#repasoBtn"))b.onclick=function(){empezarQuiz({titulo:"Repaso de fallos",
     items:shuffle(fallosPendientes()).slice(0,20),modo:"inmediata"})};
   Array.prototype.forEach.call(document.querySelectorAll("[data-supuesto]"),function(x){
@@ -1298,6 +1489,7 @@ function estadisticasHtml(){
     '<section class="card"><h2>Tiempo</h2><p>Hoy: <b>'+fmtDur(tiempoHoy())+"</b><br>Semana: <b>"+
       fmtDur(tiempoSemana())+"</b></p></section></div>";
   h+=dondeFallasHtml(false);
+  h+=progresoTemasHtml();
   h+=historialSimHtml("completo","Histórico · simulacro completo");
   h+=historialSimHtml("predictivo","Histórico · simulacro predictivo");
   if(tests)h+='<section class="card"><h2>Últimos tests</h2>'+
