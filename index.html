@@ -212,7 +212,7 @@ return{montar:montar,conteo:function(){return{banco:BANCO.length,supuestos:SUPUE
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script>
 "use strict";
-window.AULA_VERSION="202612290205";
+window.AULA_VERSION="202612301000";
 /* Aula Seguridad Social, construida desde cero el 28/12/2026, como la
    nueva de AGE y adaptada a Administrativo de la Seguridad Social.
    Contenido reutilizado de la copia anterior (36 temas, 174 láminas,
@@ -224,7 +224,7 @@ window.AULA_VERSION="202612290205";
 var DATA=window.AULA_DATA.ss;
 var KEY="aula-ss-v2";
 var META_SEG=2.5*3600;
-var APROBADOS=["auladestudios@gmail.com"];
+var APROBADOS=["auladestudios@gmail.com","auladestudiosopo@gmail.com"];
 var CONTACTO="auladestudios@gmail.com";
 function $(s,r){return (r||document).querySelector(s)}
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
@@ -1670,7 +1670,7 @@ function sincronizar(){
 function initFirebase(){
   if(!window.firebase)return;
   try{
-    if(!firebase.apps.length)firebase.initializeApp({apiKey:"AIzaSyC5faIPcA1JDEvd9uLOxP5Dztvc89Jxd6o",authDomain:"aula-de-estudios-d391f.firebaseapp.com",projectId:"aula-de-estudios-d391f",storageBucket:"aula-de-estudios-d391f.firebasestorage.app",messagingSenderId:"133305593452",appId:"1:133305593452:web:b7e289f20ddc05608ff249",measurementId:"G-X0E0YXG8QY"});
+    if(!firebase.apps.length)firebase.initializeApp({apiKey:"AIzaSyDFNgf0F0jUO5EsMyNHvt6ZELfUdQcumVo",authDomain:"aula-de-estudios-783fe.firebaseapp.com",projectId:"aula-de-estudios-783fe",storageBucket:"aula-de-estudios-783fe.firebasestorage.app",messagingSenderId:"334684313176",appId:"1:334684313176:web:3e0c9933dd3373370edc2d"});
     fbAuth=firebase.auth();fbDb=firebase.firestore();
     fbAuth.onAuthStateChanged(function(u){
       fbUser=u;pintarCuentaBtn();if(u)sincronizar();
